@@ -5,9 +5,12 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "./lib/storage";
 
+// Uncommitted is staged and unstaged combined. Each git scope matches a review source kind.
+export type GitDiffScope = "branch" | "uncommitted" | "staged" | "unstaged";
+
 export type DiffPanelSelection =
   | { kind: "branch"; baseRef: string | null }
-  | { kind: "unstaged" }
+  | { kind: Exclude<GitDiffScope, "branch"> }
   | { kind: "turn"; turnId: RunId; filePath: string | null; revealRequestId: number };
 
 // "branch" is the Changes view: everything this checkout changed since its base.
@@ -16,7 +19,7 @@ const DEFAULT_SELECTION: DiffPanelSelection = { kind: "branch", baseRef: null };
 interface DiffPanelStoreState {
   byThreadKey: Record<string, DiffPanelSelection>;
   branchBaseRefByThreadKey: Record<string, string | null>;
-  selectGitScope: (ref: ScopedThreadRef, scope: "branch" | "unstaged") => void;
+  selectGitScope: (ref: ScopedThreadRef, scope: GitDiffScope) => void;
   selectBranchBaseRef: (ref: ScopedThreadRef, baseRef: string | null) => void;
   selectTurn: (ref: ScopedThreadRef, turnId: RunId, filePath?: string) => void;
   reconcileTurnSelection: (ref: ScopedThreadRef, availableTurnIds: ReadonlyArray<RunId>) => void;
@@ -26,6 +29,32 @@ interface DiffPanelStoreState {
 function normalizeBaseRef(baseRef: string | null): string | null {
   const normalized = baseRef?.trim();
   return normalized ? normalized : null;
+}
+
+type PersistedDiffPanelState = Pick<
+  DiffPanelStoreState,
+  "byThreadKey" | "branchBaseRefByThreadKey"
+>;
+
+// Before version 3, the Uncommitted view was stored as "unstaged".
+export function migrateDiffPanelState(
+  persisted: unknown,
+  version: number,
+): PersistedDiffPanelState {
+  const state = (persisted ?? {}) as Partial<PersistedDiffPanelState>;
+  const byThreadKey = state.byThreadKey ?? {};
+  return {
+    branchBaseRefByThreadKey: state.branchBaseRefByThreadKey ?? {},
+    byThreadKey:
+      version >= 3
+        ? byThreadKey
+        : Object.fromEntries(
+            Object.entries(byThreadKey).map(([key, selection]) => [
+              key,
+              selection.kind === "unstaged" ? { kind: "uncommitted" } : selection,
+            ]),
+          ),
+  };
 }
 
 export const useDiffPanelStore = create<DiffPanelStoreState>()(
@@ -45,9 +74,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             byThreadKey: {
               ...state.byThreadKey,
               [threadKey]:
-                scope === "branch"
-                  ? { kind: "branch", baseRef: previousBaseRef }
-                  : { kind: "unstaged" },
+                scope === "branch" ? { kind: "branch", baseRef: previousBaseRef } : { kind: scope },
             },
             branchBaseRefByThreadKey:
               previous?.kind === "branch"
@@ -119,7 +146,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
     }),
     {
       name: "t3code:diff-panel-state:v1",
-      version: 2,
+      version: 3,
+      migrate: migrateDiffPanelState,
       storage: createJSONStorage(() =>
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),

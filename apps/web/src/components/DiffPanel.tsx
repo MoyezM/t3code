@@ -7,7 +7,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-import type { ScopedThreadRef, RunId } from "@t3tools/contracts";
+import type { ScopedThreadRef, RunId, ReviewDiffPreviewSourceKind } from "@t3tools/contracts";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -30,7 +30,11 @@ import { type DraftId } from "../composerDraftStore";
 import { openDiffFilePrimaryAction } from "../diffFileActions";
 import { useCheckpointDiff } from "~/lib/checkpointDiffState";
 import { cn } from "~/lib/utils";
-import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
+import {
+  type GitDiffScope,
+  selectThreadDiffPanelSelection,
+  useDiffPanelStore,
+} from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useTheme } from "../hooks/useTheme";
 import {
@@ -95,6 +99,31 @@ import { DiffFileStatus } from "./diffs/DiffFileStatus";
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
+const GIT_SCOPES = {
+  branch: { label: "Changes", sourceKind: "branch-range", loadingLabel: "Loading changes..." },
+  uncommitted: {
+    label: "Uncommitted",
+    sourceKind: "working-tree",
+    loadingLabel: "Loading uncommitted changes...",
+  },
+  staged: { label: "Staged", sourceKind: "staged", loadingLabel: "Loading staged changes..." },
+  unstaged: {
+    label: "Unstaged",
+    sourceKind: "unstaged",
+    loadingLabel: "Loading unstaged changes...",
+  },
+} as const satisfies Record<
+  GitDiffScope,
+  { label: string; sourceKind: ReviewDiffPreviewSourceKind; loadingLabel: string }
+>;
+const GIT_SCOPE_ORDER: ReadonlyArray<GitDiffScope> = [
+  "branch",
+  "uncommitted",
+  "staged",
+  "unstaged",
+];
+const SPLIT_PREVIEW_SOURCES: ReadonlyArray<ReviewDiffPreviewSourceKind> = ["staged", "unstaged"];
+const isGitDiffScope = (value: string): value is GitDiffScope => Object.hasOwn(GIT_SCOPES, value);
 const fileEntryCache = new WeakMap<
   FileDiffMetadata,
   { fileDiff: FileDiffMetadata; fileKey: string; fileVersion: number }
@@ -286,7 +315,8 @@ export default function DiffPanel({
   }, [diffSelection, orderedTurnDiffSummaries, routeThreadRef]);
 
   const selectedRunId = diffSelection.kind === "turn" ? diffSelection.turnId : null;
-  const selectedGitScope = diffSelection.kind === "unstaged" ? "unstaged" : "branch";
+  const selectedGitScope: GitDiffScope =
+    diffSelection.kind === "turn" ? "branch" : diffSelection.kind;
   const selectedBaseRef = diffSelection.kind === "branch" ? diffSelection.baseRef : null;
   const selectedFilePath = diffSelection.kind === "turn" ? diffSelection.filePath : null;
   const selectedFileRevealRequestId =
@@ -302,9 +332,7 @@ export default function DiffPanel({
   const latestTurn = orderedTurnDiffSummaries[0];
   const selectedScopeLabel =
     selectedRunId === null
-      ? selectedGitScope === "unstaged"
-        ? "Uncommitted"
-        : "Changes"
+      ? GIT_SCOPES[selectedGitScope].label
       : selectedTurn?.runId === latestTurn?.runId
         ? "Latest turn"
         : `Turn ${selectedCheckpointTurnCount ?? "?"}`;
@@ -315,9 +343,7 @@ export default function DiffPanel({
   const codeViewMountKey = `${collapseScopeKey ?? reviewSectionId}:${codeViewRevision}`;
   const reviewSectionTitle = selectedTurn
     ? `Turn ${selectedCheckpointTurnCount ?? "?"}`
-    : selectedGitScope === "unstaged"
-      ? "Uncommitted"
-      : "Changes";
+    : GIT_SCOPES[selectedGitScope].label;
   const selectedCheckpointRange = useMemo(
     () =>
       typeof selectedCheckpointTurnCount === "number"
@@ -339,6 +365,11 @@ export default function DiffPanel({
     },
     { enabled: isGitRepo && selectedTurn !== undefined },
   );
+  // Staged and Unstaged are fetched together, only while one of them is open.
+  const previewSourcesInput =
+    selectedGitScope === "staged" || selectedGitScope === "unstaged"
+      ? { sources: SPLIT_PREVIEW_SOURCES }
+      : {};
   const primaryBranchDiffPreview = useEnvironmentQuery(
     canReadFiles && selectedRunId === null && activeThread && activeCwd
       ? reviewEnvironment.diffPreview({
@@ -346,6 +377,7 @@ export default function DiffPanel({
           input: {
             cwd: activeCwd,
             ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
+            ...previewSourcesInput,
             ignoreWhitespace: diffIgnoreWhitespace,
           },
         })
@@ -363,6 +395,7 @@ export default function DiffPanel({
           input: {
             cwd: serverConfig.cwd,
             ...(selectedBaseRef ? { baseRef: selectedBaseRef } : {}),
+            ...previewSourcesInput,
             ignoreWhitespace: diffIgnoreWhitespace,
           },
         })
@@ -378,7 +411,7 @@ export default function DiffPanel({
     : null;
 
   const selectedGitSource = branchDiffPreview.data?.sources.find(
-    (source) => source.kind === (selectedGitScope === "unstaged" ? "working-tree" : "branch-range"),
+    (source) => source.kind === GIT_SCOPES[selectedGitScope].sourceKind,
   );
   const refreshPreviewQuery = branchDiffPreview.refresh;
   const refreshDiffFromUserAction = refreshPreviewQuery;
@@ -713,7 +746,7 @@ export default function DiffPanel({
     if (!routeThreadRef) return;
     useDiffPanelStore.getState().selectTurn(routeThreadRef, runId);
   };
-  const selectGitScope = (scope: "branch" | "unstaged") => {
+  const selectGitScope = (scope: GitDiffScope) => {
     if (!routeThreadRef) return;
     useDiffPanelStore.getState().selectGitScope(routeThreadRef, scope);
   };
@@ -732,7 +765,7 @@ export default function DiffPanel({
         ? "latest"
         : selectedTurnValue;
   const selectScopeValue = (value: string) => {
-    if (value === "unstaged" || value === "branch") {
+    if (isGitDiffScope(value)) {
       selectGitScope(value);
     } else if (value === "latest") {
       if (latestTurn) selectTurn(latestTurn.runId);
@@ -756,12 +789,11 @@ export default function DiffPanel({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup value={selectedScopeValue} onValueChange={selectScopeValue}>
-              <DropdownMenuRadioItem value="branch" closeOnClick>
-                <span>Changes</span>
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="unstaged" closeOnClick>
-                <span>Uncommitted</span>
-              </DropdownMenuRadioItem>
+              {GIT_SCOPE_ORDER.map((scope) => (
+                <DropdownMenuRadioItem key={scope} value={scope} closeOnClick>
+                  <span>{GIT_SCOPES[scope].label}</span>
+                </DropdownMenuRadioItem>
+              ))}
               <DropdownMenuRadioItem value="latest" closeOnClick>
                 <span>Latest turn</span>
               </DropdownMenuRadioItem>
@@ -1090,9 +1122,7 @@ export default function DiffPanel({
                   label={
                     selectedTurn
                       ? "Loading checkpoint diff..."
-                      : selectedGitScope === "unstaged"
-                        ? "Loading uncommitted changes..."
-                        : "Loading changes..."
+                      : GIT_SCOPES[selectedGitScope].loadingLabel
                   }
                 />
               ) : (
@@ -1100,7 +1130,9 @@ export default function DiffPanel({
                   <p>
                     {hasNoNetChanges
                       ? "No net changes in this selection."
-                      : "No patch available for this selection."}
+                      : !selectedTurn && branchDiffPreview.data && !selectedGitSource
+                        ? "This view needs a newer T3 Code on the connected machine."
+                        : "No patch available for this selection."}
                   </p>
                 </div>
               )

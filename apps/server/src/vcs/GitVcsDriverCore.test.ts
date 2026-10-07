@@ -1398,6 +1398,87 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("splits uncommitted changes into staged and unstaged sources", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        yield* writeTextFile(cwd, "README.md", "# test\nstaged line\n");
+        yield* writeTextFile(cwd, "added.txt", "staged new file\n");
+        yield* git(cwd, ["add", "README.md", "added.txt"]);
+        yield* writeTextFile(cwd, "README.md", "# test\nstaged line\nunstaged line\n");
+        yield* writeTextFile(cwd, "untracked.txt", "untracked\n");
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        const preview = yield* driver.getReviewDiffPreview({
+          cwd,
+          sources: ["staged", "unstaged"],
+        });
+        assert.deepStrictEqual(
+          preview.sources.map((source) => source.kind),
+          ["staged", "unstaged"],
+        );
+        const staged = preview.sources[0]!;
+        const unstaged = preview.sources[1]!;
+        assert.deepStrictEqual(
+          staged.files?.map((file) => file.path),
+          ["README.md", "added.txt"],
+        );
+        assert.include(staged.diff, "+staged line");
+        assert.notInclude(staged.diff, "unstaged line");
+        assert.deepStrictEqual(
+          unstaged.files?.map((file) => file.path),
+          ["README.md", "untracked.txt"],
+        );
+        assert.include(unstaged.diff, "+unstaged line");
+        assert.notInclude(unstaged.diff, "+staged line");
+
+        const scoped = yield* driver.getReviewDiffPreview({
+          cwd,
+          file: { path: "untracked.txt", previousPath: null, sourceKind: "unstaged" },
+        });
+        assert.deepStrictEqual(
+          scoped.sources.map((source) => source.kind),
+          ["unstaged"],
+        );
+        assert.include(scoped.sources[0]!.diff, "+untracked");
+      }),
+    );
+
+    it.effect("returns only the default sources when none are requested", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        yield* writeTextFile(cwd, "README.md", "changed\n");
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const preview = yield* driver.getReviewDiffPreview({ cwd });
+        assert.deepStrictEqual(
+          preview.sources.map((source) => source.kind),
+          ["working-tree", "branch-range"],
+        );
+      }),
+    );
+
+    it.effect("shows staged files before the first commit", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* driver.initRepo({ cwd });
+        yield* writeTextFile(cwd, "first.txt", "first\n");
+        yield* git(cwd, ["add", "first.txt"]);
+        const preview = yield* driver.getReviewDiffPreview({
+          cwd,
+          sources: ["staged", "unstaged"],
+        });
+        assert.deepStrictEqual(preview.sources.find((source) => source.kind === "staged")?.files, [
+          { path: "first.txt", previousPath: null, additions: 1, deletions: 0 },
+        ]);
+        assert.deepStrictEqual(
+          preview.sources.find((source) => source.kind === "unstaged")?.files,
+          [],
+        );
+      }),
+    );
+
     it.effect("reads complete tracked and untracked manifests beyond 1 MB", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -1830,8 +1911,9 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
             assert.isFalse(patch.truncated);
             assert.deepStrictEqual(patch.files, [file]);
             assert.include(patch.diff, `b/${file.path}`);
-            assert.isEmpty(
-              individual.sources.find((candidate) => candidate.kind !== source.kind)!.diff,
+            assert.deepStrictEqual(
+              individual.sources.map((candidate) => candidate.kind),
+              [source.kind],
             );
           }
         }
@@ -1950,6 +2032,29 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
 
         assert.strictEqual(contents.oldContents, "# test\n");
         assert.strictEqual(contents.newContents, "# changed\nunchanged context\n");
+      }),
+    );
+
+    it.effect("reads the index as the new side of staged and old side of unstaged", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* writeTextFile(cwd, "README.md", "# staged\n");
+        yield* git(cwd, ["add", "README.md"]);
+        yield* writeTextFile(cwd, "README.md", "# unstaged\n");
+
+        const staged = yield* driver.getReviewDiffFileContents(
+          makeReviewDiffFileContentsInput(cwd, { sourceKind: "staged" }),
+        );
+        assert.strictEqual(staged.oldContents, "# test\n");
+        assert.strictEqual(staged.newContents, "# staged\n");
+
+        const unstaged = yield* driver.getReviewDiffFileContents(
+          makeReviewDiffFileContentsInput(cwd, { sourceKind: "unstaged", baseRef: null }),
+        );
+        assert.strictEqual(unstaged.oldContents, "# staged\n");
+        assert.strictEqual(unstaged.newContents, "# unstaged\n");
       }),
     );
 

@@ -2,7 +2,11 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId, RunId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { selectThreadDiffPanelSelection, useDiffPanelStore } from "./diffPanelStore";
+import {
+  migrateDiffPanelState,
+  selectThreadDiffPanelSelection,
+  useDiffPanelStore,
+} from "./diffPanelStore";
 
 const THREAD_REF = scopeThreadRef(EnvironmentId.make("environment-1"), ThreadId.make("thread-1"));
 
@@ -50,11 +54,11 @@ describe("diffPanelStore", () => {
   it("clears incompatible selection fields when changing scopes", () => {
     const store = useDiffPanelStore.getState();
     store.selectTurn(THREAD_REF, RunId.make("turn-1"), "src/app.ts");
-    store.selectGitScope(THREAD_REF, "unstaged");
+    store.selectGitScope(THREAD_REF, "uncommitted");
 
     expect(
       selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, THREAD_REF),
-    ).toEqual({ kind: "unstaged" });
+    ).toEqual({ kind: "uncommitted" });
 
     useDiffPanelStore.getState().selectBranchBaseRef(THREAD_REF, " origin/main ");
     expect(
@@ -72,10 +76,12 @@ describe("diffPanelStore", () => {
     store.selectTurn(THREAD_REF, RunId.make("turn-1"), "src/app.ts");
     store.selectBranchBaseRef(otherThreadRef, "origin/main");
 
-    store.selectGitScope(THREAD_REF, "unstaged");
+    store.selectGitScope(THREAD_REF, "uncommitted");
 
     const { byThreadKey } = useDiffPanelStore.getState();
-    expect(selectThreadDiffPanelSelection(byThreadKey, THREAD_REF)).toEqual({ kind: "unstaged" });
+    expect(selectThreadDiffPanelSelection(byThreadKey, THREAD_REF)).toEqual({
+      kind: "uncommitted",
+    });
     expect(selectThreadDiffPanelSelection(byThreadKey, otherThreadRef)).toEqual({
       kind: "branch",
       baseRef: "origin/main",
@@ -99,7 +105,7 @@ describe("diffPanelStore", () => {
 
   it("restores the selected branch base after visiting another scope", () => {
     useDiffPanelStore.getState().selectBranchBaseRef(THREAD_REF, "origin/main");
-    useDiffPanelStore.getState().selectGitScope(THREAD_REF, "unstaged");
+    useDiffPanelStore.getState().selectGitScope(THREAD_REF, "uncommitted");
     useDiffPanelStore.getState().selectGitScope(THREAD_REF, "branch");
 
     expect(
@@ -120,6 +126,21 @@ describe("diffPanelStore", () => {
       turnId: latestTurnId,
       filePath: "src/app.ts",
       revealRequestId: 1,
+    });
+  });
+
+  it("migrates a saved Uncommitted selection without turning it into Unstaged", () => {
+    expect(
+      migrateDiffPanelState(
+        {
+          byThreadKey: { a: { kind: "unstaged" }, b: { kind: "branch", baseRef: "main" } },
+          branchBaseRefByThreadKey: { b: "main" },
+        },
+        2,
+      ),
+    ).toEqual({
+      byThreadKey: { a: { kind: "uncommitted" }, b: { kind: "branch", baseRef: "main" } },
+      branchBaseRefByThreadKey: { b: "main" },
     });
   });
 });
