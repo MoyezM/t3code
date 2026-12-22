@@ -17,27 +17,45 @@ describe("compileClaudeModelSelection", () => {
   it("compiles context, effort, and settings together", () => {
     expect(
       compileClaudeModelSelection(
-        selection("claude-fable-5", [
+        selection("claude-opus-4-6", [
           { id: "contextWindow", value: "1m" },
-          { id: "effort", value: "ultracode" },
+          { id: "effort", value: "max" },
+          { id: "fastMode", value: true },
         ]),
       ),
     ).toMatchObject({
-      apiModelId: "claude-fable-5[1m]",
-      effort: "xhigh",
-      settings: { ultracode: true },
+      apiModelId: "claude-opus-4-6[1m]",
+      effort: "max",
+      settings: { fastMode: true },
     });
   });
 
-  it("compiles fast mode only for models that expose it", () => {
+  it("runs Ultracode at the chosen effort and reads the old Ultracode effort as xhigh", () => {
     expect(
-      compileClaudeModelSelection(selection("claude-opus-4-6", [{ id: "fastMode", value: true }]))
-        .settings,
-    ).toEqual({ fastMode: true });
+      compileClaudeModelSelection(
+        selection("claude-opus-5-5", [
+          { id: "effort", value: "high" },
+          { id: "ultracode", value: true },
+        ]),
+      ),
+    ).toMatchObject({ effort: "high", settings: { ultracode: true } });
     expect(
-      compileClaudeModelSelection(selection("claude-opus-4-6", [{ id: "fastMode", value: false }]))
+      compileClaudeModelSelection(
+        selection("claude-opus-5-5", [{ id: "effort", value: "ultracode" }]),
+      ),
+    ).toMatchObject({ effort: "xhigh", settings: { ultracode: true } });
+    const legacyTurnedOff = compileClaudeModelSelection(
+      selection("claude-opus-5-5", [
+        { id: "effort", value: "ultracode" },
+        { id: "ultracode", value: false },
+      ]),
+    );
+    expect(legacyTurnedOff.effort).toBe("xhigh");
+    expect(legacyTurnedOff.settings.ultracode).toBe(false);
+    expect(
+      compileClaudeModelSelection(selection("claude-opus-5-5", [{ id: "effort", value: "high" }]))
         .settings,
-    ).toEqual({ fastMode: false });
+    ).not.toHaveProperty("ultracode");
   });
 
   it("uses the model default SDK effort alongside prompt-injected effort", () => {
@@ -48,10 +66,26 @@ describe("compileClaudeModelSelection", () => {
     ).toMatchObject({ effort: "high", promptEffort: "ultrathink" });
   });
 
-  it("compiles the thinking toggle for models that expose it", () => {
-    expect(
-      compileClaudeModelSelection(selection("claude-haiku-4-5", [{ id: "thinking", value: false }]))
-        .settings,
-    ).toEqual({ alwaysThinkingEnabled: false });
-  });
+  it.each(["gateway-route"])(
+    "keeps explicit effort and thinking for %s outside the local catalog",
+    (model) => {
+      for (const thinking of [true, false]) {
+        expect(
+          compileClaudeModelSelection(
+            selection(model, [
+              { id: "effort", value: "max" },
+              { id: "thinking", value: thinking },
+            ]),
+          ),
+        ).toMatchObject({
+          apiModelId: model,
+          effort: "max",
+          settings: { alwaysThinkingEnabled: thinking },
+        });
+      }
+      const unconfigured = compileClaudeModelSelection(selection(model, []));
+      expect(unconfigured.effort).toBeUndefined();
+      expect(unconfigured.settings).toEqual({});
+    },
+  );
 });

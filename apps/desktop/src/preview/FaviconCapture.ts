@@ -1,7 +1,8 @@
 import { FAVICON_DATA_URL_MAX_LENGTH } from "@t3tools/contracts";
+import rasterizeScript from "./rasterizeFavicon.js?raw";
 
 export const MAX_FAVICON_RESPONSE_BYTES = 100_000;
-export const MAX_FAVICON_CANDIDATES = 8;
+const MAX_FAVICON_CANDIDATES = 8;
 const MAX_FAVICON_HTTP_URL_LENGTH = 2_048;
 
 const MAX_FAVICON_CANDIDATE_INPUT_UNITS = 262_144;
@@ -203,6 +204,14 @@ function decodeInlineFaviconPayload(payload: string): Buffer | null {
   return decoded.subarray(0, outputOffset);
 }
 
+function trimAsciiSpaces(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 0x20) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === 0x20) end -= 1;
+  return start === 0 && end === value.length ? value : value.slice(start, end);
+}
+
 function parseInlineFavicon(
   url: string,
 ): { readonly buffer: Buffer; readonly mime: string } | null {
@@ -213,7 +222,7 @@ function parseInlineFavicon(
   const parameters = match[2]
     ?.split(";")
     .filter(Boolean)
-    .map((parameter) => parameter.toLowerCase());
+    .map((parameter) => trimAsciiSpaces(parameter).toLowerCase());
   const payload = match[3];
   if (!mime || !parameters || !payload) return null;
   const base64 = parameters.at(-1) === "base64";
@@ -222,9 +231,19 @@ function parseInlineFavicon(
   let buffer: Buffer;
   try {
     if (base64) {
-      if (!/^[a-z0-9+/]*={0,2}$/i.test(payload) || payload.length % 4 === 1) return null;
-      buffer = Buffer.from(payload, "base64");
-      if (buffer.toString("base64").replace(/=+$/, "") !== payload.replace(/=+$/, "")) {
+      const encoded = decodeInlineFaviconPayload(payload.split("#", 1)[0] ?? "")
+        ?.toString("latin1")
+        .replace(/[\t\n\f\r ]+/g, "");
+      if (
+        !encoded ||
+        !/^[a-z0-9+/]*={0,2}$/i.test(encoded) ||
+        encoded.length % 4 === 1 ||
+        (encoded.endsWith("=") && encoded.length % 4 !== 0)
+      ) {
+        return null;
+      }
+      buffer = Buffer.from(encoded, "base64");
+      if (buffer.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) {
         return null;
       }
     } else {
@@ -246,14 +265,17 @@ interface ImageDimensions {
   readonly height: number;
 }
 
-function safeDimensions(dimensions: ImageDimensions | null): dimensions is ImageDimensions {
+function safeDimensions(
+  dimensions: ImageDimensions | null,
+  maxPixels = MAX_FAVICON_SOURCE_PIXELS,
+): dimensions is ImageDimensions {
   return (
     dimensions !== null &&
     Number.isSafeInteger(dimensions.width) &&
     Number.isSafeInteger(dimensions.height) &&
     dimensions.width > 0 &&
     dimensions.height > 0 &&
-    dimensions.width * dimensions.height <= MAX_FAVICON_SOURCE_PIXELS
+    dimensions.width * dimensions.height <= maxPixels
   );
 }
 
@@ -276,13 +298,13 @@ function skipGifSubBlocks(buffer: Buffer, startOffset: number): number | null {
   return null;
 }
 
-function gifDimensions(buffer: Buffer): ImageDimensions | null {
+function gifDimensions(buffer: Buffer, maxPixels: number): ImageDimensions | null {
   if (buffer.byteLength < 13 || !/^GIF8[79]a$/u.test(buffer.subarray(0, 6).toString("ascii"))) {
     return null;
   }
   const logicalWidth = buffer.readUInt16LE(6);
   const logicalHeight = buffer.readUInt16LE(8);
-  if (!safeDimensions({ width: logicalWidth, height: logicalHeight })) return null;
+  if (!safeDimensions({ width: logicalWidth, height: logicalHeight }, maxPixels)) return null;
   const packed = buffer[10]!;
   let offset = 13 + ((packed & 0x80) === 0 ? 0 : 3 * 2 ** ((packed & 0x07) + 1));
   if (offset > buffer.byteLength) return null;
@@ -301,10 +323,10 @@ function gifDimensions(buffer: Buffer): ImageDimensions | null {
       const frameHeight = buffer.readUInt16LE(offset + 7);
       if (frameWidth === 0 || frameHeight === 0) return null;
       framePixels += frameWidth * frameHeight;
-      if (framePixels > MAX_FAVICON_SOURCE_PIXELS) return null;
+      if (framePixels > maxPixels) return null;
       width = Math.max(width, left + frameWidth);
       height = Math.max(height, top + frameHeight);
-      if (!safeDimensions({ width, height })) return null;
+      if (!safeDimensions({ width, height }, maxPixels)) return null;
       const framePacked = buffer[offset + 9]!;
       offset += 10;
       if ((framePacked & 0x80) !== 0) {
@@ -491,7 +513,7 @@ function dibDimensions(buffer: Buffer): ImageDimensions | null {
   };
 }
 
-function icoDimensions(buffer: Buffer): ImageDimensions | null {
+function icoDimensions(buffer: Buffer, maxPixels: number): ImageDimensions | null {
   if (
     buffer.byteLength < 22 ||
     buffer.readUInt16LE(0) !== 0 ||
@@ -507,7 +529,7 @@ function icoDimensions(buffer: Buffer): ImageDimensions | null {
     const offset = 6 + index * 16;
     width = Math.max(width, buffer[offset] === 0 ? 256 : buffer[offset]!);
     height = Math.max(height, buffer[offset + 1] === 0 ? 256 : buffer[offset + 1]!);
-    if (!safeDimensions({ width, height })) return null;
+    if (!safeDimensions({ width, height }, maxPixels)) return null;
     const byteLength = buffer.readUInt32LE(offset + 8);
     const imageOffset = buffer.readUInt32LE(offset + 12);
     if (
@@ -519,18 +541,21 @@ function icoDimensions(buffer: Buffer): ImageDimensions | null {
       return null;
     const embedded = buffer.subarray(imageOffset, imageOffset + byteLength);
     const embeddedDimensions = pngDimensions(embedded) ?? dibDimensions(embedded);
-    if (!safeDimensions(embeddedDimensions)) return null;
+    if (!safeDimensions(embeddedDimensions, maxPixels)) return null;
   }
   return { width, height };
 }
 
-function sourceDimensions(buffer: Buffer): ImageDimensions | null {
+export function sourceDimensions(
+  buffer: Buffer,
+  maxPixels = MAX_FAVICON_SOURCE_PIXELS,
+): ImageDimensions | null {
   return (
     pngDimensions(buffer) ??
-    gifDimensions(buffer) ??
+    gifDimensions(buffer, maxPixels) ??
     jpegDimensions(buffer) ??
     webpDimensions(buffer) ??
-    icoDimensions(buffer)
+    icoDimensions(buffer, maxPixels)
   );
 }
 
@@ -590,54 +615,21 @@ async function rasterizeFavicon(
     return { kind: "completed", value: null };
   }
 
-  const payload = buffer.toString("base64");
-  const blobType = mime ?? "";
-  const scale = Math.min(32 / dimensions.width, 32 / dimensions.height);
-  const decodeWidth = Math.max(1, Math.round(dimensions.width * scale));
-  const decodeHeight = Math.max(1, Math.round(dimensions.height * scale));
-  const drawX = (32 - decodeWidth) / 2;
-  const drawY = (32 - decodeHeight) / 2;
-  const code = `
-    (() => {
-      const rasterize = async () => {
-        try {
-          const source = Uint8Array.from(atob("${payload}"), (char) => char.charCodeAt(0));
-          const bitmap = await createImageBitmap(new Blob([source], { type: "${blobType}" }), {
-            resizeWidth: ${decodeWidth},
-            resizeHeight: ${decodeHeight},
-            resizeQuality: "high",
-          });
-          try {
-            if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.width * bitmap.height > ${MAX_FAVICON_SOURCE_PIXELS}) {
-              return null;
-            }
-            const canvas = new OffscreenCanvas(32, 32);
-            const context = canvas.getContext("2d");
-            if (!context) return null;
-            context.drawImage(bitmap, ${drawX}, ${drawY}, ${decodeWidth}, ${decodeHeight});
-            const blob = await canvas.convertToBlob({ type: "image/png" });
-            const output = new Uint8Array(await blob.arrayBuffer());
-            let binary = "";
-            for (const byte of output) binary += String.fromCharCode(byte);
-            return "data:image/png;base64," + btoa(binary);
-          } finally {
-            bitmap.close();
-          }
-        } catch {
-          return null;
-        }
-      };
-      return rasterize();
-    })()
-  `;
+  const code = rasterizeScript.replace("__options__", () =>
+    JSON.stringify({
+      payload: buffer.toString("base64"),
+      blobType: mime ?? "",
+      width: dimensions.width,
+      height: dimensions.height,
+      maxPixels: MAX_FAVICON_SOURCE_PIXELS,
+    }),
+  );
 
   const execution = webContents.executeJavaScriptInIsolatedWorld(FAVICON_RASTER_WORLD_ID, [
     { code },
   ]);
 
   const result = new Promise<RasterizationResult>((resolve, reject) => {
-    // Electron cannot cancel isolated-world execution. This timeout ends only
-    // the logical attempt; renderer work may finish after a newer attempt starts.
     const timeout = AbortSignal.timeout(FAVICON_RASTER_TIMEOUT_MS);
     let settled = false;
     const finish = (complete: () => void) => {
@@ -665,8 +657,7 @@ async function rasterizeFavicon(
     );
     if (signal.aborted) onAbort();
   });
-  // The logical timeout does not cancel Electron's renderer work. Keep the
-  // gate closed until that physical execution actually settles.
+  // Logical timeouts leave renderer work running; keep the gate closed until it settles.
   const launchAllowed = execution.then(
     () => undefined,
     () => undefined,

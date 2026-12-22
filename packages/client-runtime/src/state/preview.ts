@@ -1,4 +1,7 @@
-import { WS_METHODS } from "@t3tools/contracts";
+import { HtmlPreviewColor, WS_METHODS, type ScopedThreadRef } from "@t3tools/contracts";
+import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -9,25 +12,53 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.ts";
 
+const idleHtmlPreviewTheme = Atom.make(null);
+const isHtmlPreviewColor = Schema.is(HtmlPreviewColor);
+
 export function createPreviewEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
   const lifecycleScheduler = createAtomCommandScheduler();
   const statusScheduler = createAtomCommandScheduler();
+  const htmlPreviewTheme = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:preview:html-theme",
+    tag: WS_METHODS.subscribeHtmlPreviewTheme,
+    idleTtlMs: 0,
+  });
   const lifecycleConcurrency = {
     mode: "serial" as const,
     key: ({ environmentId, input }: { environmentId: string; input: { threadId: string } }) =>
       JSON.stringify([environmentId, input.threadId]),
   };
   return {
+    htmlPreviewTheme: (ref: ScopedThreadRef | null, theme: HtmlRenderTheme) =>
+      ref === null
+        ? idleHtmlPreviewTheme
+        : htmlPreviewTheme({
+            environmentId: ref.environmentId,
+            input: {
+              threadId: ref.threadId,
+              theme: {
+                appearance: theme.appearance,
+                colors: Object.fromEntries(
+                  Object.entries(theme.variables).filter(([, value]) => isHtmlPreviewColor(value)),
+                ),
+              },
+            },
+          }),
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:list",
       tag: WS_METHODS.previewList,
-      staleTimeMs: 5_000,
+      // Web's `previewSessionSyncAtom` and mobile/Nitro's `threadPreviewTabsAtom` keep this mounted
+      // while live preview events keep state current.
+      idleTtlMs: 0,
+      staleTimeMs: 5 * 60_000,
     }),
     events: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:preview:events",
       tag: WS_METHODS.subscribePreviewEvents,
+      // Stream atoms publish only the last value per chunk; every preview event must arrive.
+      transform: (stream) => stream.pipe(Stream.rechunk(1)),
     }),
     discoveredServers: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:preview:discovered-servers",
@@ -39,12 +70,6 @@ export function createPreviewEnvironmentAtoms<R, E>(
     open: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:open",
       tag: WS_METHODS.previewOpen,
-      scheduler: lifecycleScheduler,
-      concurrency: lifecycleConcurrency,
-    }),
-    navigate: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:preview:navigate",
-      tag: WS_METHODS.previewNavigate,
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
@@ -60,12 +85,6 @@ export function createPreviewEnvironmentAtoms<R, E>(
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
-    refresh: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:preview:refresh",
-      tag: WS_METHODS.previewRefresh,
-      scheduler: lifecycleScheduler,
-      concurrency: lifecycleConcurrency,
-    }),
     close: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:close",
       tag: WS_METHODS.previewClose,
@@ -75,6 +94,15 @@ export function createPreviewEnvironmentAtoms<R, E>(
     clearProfile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:clear-profile",
       tag: WS_METHODS.previewClearProfile,
+    }),
+    reportProfiles: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:report-profiles",
+      tag: WS_METHODS.previewReportProfiles,
+      concurrency: { mode: "latest", key: ({ environmentId }) => environmentId },
+    }),
+    stopLocalServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:stop-local-server",
+      tag: WS_METHODS.previewStopLocalServer,
     }),
     reportStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:report-status",

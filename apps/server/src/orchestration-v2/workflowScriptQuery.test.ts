@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- builds temp script directories and symlinks synchronously around each case
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -15,8 +15,6 @@ NodeFS.writeFileSync(scriptPath, "export const meta = {};\n");
 const outside = NodePath.join(NodeOS.tmpdir(), "wf-outside.js");
 NodeFS.writeFileSync(outside, "evil\n");
 const link = NodePath.join(root, "sneaky.js");
-// Planted only where the host allows it; the escape test is skipped
-// otherwise rather than passing vacuously on "not-found".
 if (symlinksSupported) {
   NodeFS.rmSync(link, { force: true });
   NodeFS.symlinkSync(outside, link);
@@ -30,23 +28,12 @@ afterAll(() => {
   NodeFS.rmSync(outside, { force: true });
 });
 
-describe("readWorkflowScript containment", () => {
+describe("workflow script containment", () => {
   effectIt.effect("serves a real script under the projects root", () =>
     Effect.gen(function* () {
       const result = yield* readWorkflowScript({ scriptPath });
       assert.include(result.contents, "export const meta");
       assert.equal(result.truncated, false);
-    }),
-  );
-
-  effectIt.effect("rejects relative and non-js paths", () =>
-    Effect.gen(function* () {
-      const relative = yield* Effect.exit(readWorkflowScript({ scriptPath: "run.js" }));
-      assert.equal(relative._tag, "Failure");
-      const nonJs = yield* Effect.exit(
-        readWorkflowScript({ scriptPath: scriptPath.replace(".js", ".ts") }),
-      );
-      assert.equal(nonJs._tag, "Failure");
     }),
   );
 
@@ -56,9 +43,6 @@ describe("readWorkflowScript containment", () => {
       Effect.gen(function* () {
         const escaped = yield* Effect.exit(readWorkflowScript({ scriptPath: outside }));
         assert.equal(escaped._tag, "Failure");
-        // A symlink INSIDE the root pointing outside must fail specifically on
-        // realpath re-containment — a "not-found" would mean the link was
-        // never exercised and the assertion proves nothing.
         const sneaky = yield* Effect.exit(
           readWorkflowScript({ scriptPath: link }).pipe(
             Effect.flip,

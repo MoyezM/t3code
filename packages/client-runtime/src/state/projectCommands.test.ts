@@ -1,77 +1,122 @@
-import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, type ScopedProjectRef, WS_METHODS } from "@t3tools/contracts";
-import * as Crypto from "effect/Crypto";
+import { expect, it } from "@effect/vitest";
+import {
+  EnvironmentId,
+  type ProjectWriteFileInput,
+  type ReviewDiffPreviewInput,
+  WS_METHODS,
+} from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
+import {
+  AVAILABLE_CONNECTION_STATE,
+  PrimaryConnectionTarget,
+  type PreparedConnection,
+  type SupervisorConnectionState,
+} from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import type { RpcSession } from "../rpc/session.ts";
-import type { EnvironmentProject } from "./models.ts";
+import type * as RpcSession from "../rpc/session.ts";
 import { createProjectEnvironmentAtoms } from "./projectCommands.ts";
+import { createReviewEnvironmentAtoms } from "./review.ts";
 
-const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
-const PROJECT_ID = ProjectId.make("scratch");
-const PROJECT = {
-  id: PROJECT_ID,
-  environmentId: ENVIRONMENT_ID,
-  workspaceRoot: "/scratch",
-} as EnvironmentProject;
+const TARGET = new PrimaryConnectionTarget({
+  environmentId: EnvironmentId.make("project-commands"),
+  label: "Project commands",
+  httpBaseUrl: "https://project-commands.example.test",
+  wsBaseUrl: "wss://project-commands.example.test",
+});
 
-const makeHarness = Effect.fn("TestProjectCommands.makeHarness")(function* () {
-  const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-    target: { environmentId: ENVIRONMENT_ID },
-    session: yield* SubscriptionRef.make(
-      Option.some({
-        client: {
-          [WS_METHODS.projectsEnsureScratch]: () => Effect.succeed({ projectId: PROJECT_ID }),
-        },
-      } as unknown as RpcSession),
-    ),
-  } as EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-  const runtime = Atom.runtime(
-    Layer.mergeAll(
-      Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
-        run: (_environmentId, effect) =>
-          Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-      } as EnvironmentRegistry.EnvironmentRegistry["Service"]),
-      Layer.succeed(
-        Crypto.Crypto,
-        Crypto.make({
-          randomBytes: (size) => new Uint8Array(size),
-          digest: (_algorithm, data) => Effect.succeed(data),
-        }),
+it.effect("saving a file refreshes uncommitted diffs of the repositories that contain it", () =>
+  Effect.gen(function* () {
+    const reads = new Map<string, number>();
+    const rpcSession = {
+      client: {
+        [WS_METHODS.reviewGetDiffPreview]: (input: ReviewDiffPreviewInput) =>
+          Effect.sync(() => {
+            const key = `${input.cwd}@${input.commitSha ?? "working-tree"}`;
+            reads.set(key, (reads.get(key) ?? 0) + 1);
+            return { cwd: input.cwd, generatedAt: DateTime.makeUnsafe(0), sources: [] };
+          }),
+        [WS_METHODS.projectsWriteFile]: (input: ProjectWriteFileInput) =>
+          Effect.succeed({ relativePath: input.relativePath }),
+      },
+    } as unknown as RpcSession.RpcSession;
+    const state: SupervisorConnectionState = {
+      ...AVAILABLE_CONNECTION_STATE,
+      desired: true,
+      network: "online",
+      phase: "connected",
+      attempt: 1,
+      generation: 1,
+    };
+    const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+      target: TARGET,
+      state: yield* SubscriptionRef.make(state),
+      session: yield* SubscriptionRef.make(Option.some(rpcSession)),
+      prepared: yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none()),
+      connect: Effect.void,
+      disconnect: Effect.void,
+      retryNow: Effect.void,
+    } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
+    const run: EnvironmentRegistry.EnvironmentRegistry["Service"]["run"] = (
+      _environmentId,
+      effect,
+    ) => Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+    const followStream: EnvironmentRegistry.EnvironmentRegistry["Service"]["followStream"] = (
+      _environmentId,
+      stream,
+    ) => Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+    const runtime = Atom.runtime(
+      Layer.mergeAll(
+        Layer.succeed(
+          EnvironmentRegistry.EnvironmentRegistry,
+          EnvironmentRegistry.EnvironmentRegistry.of({
+            run,
+            followStream,
+            stateChanges: () => SubscriptionRef.changes(supervisor.state),
+          } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]),
+        ),
+        Layer.succeed(
+          SecureRandom.SecureRandom,
+          SecureRandom.make((size) => new Uint8Array(size)),
+        ),
       ),
-    ),
-  );
-  const storedProject = Atom.make<EnvironmentProject | null>(null);
-  const commands = createProjectEnvironmentAtoms(runtime, {
-    projectAtom: (ref: ScopedProjectRef) =>
-      ref.environmentId === ENVIRONMENT_ID && ref.projectId === PROJECT_ID
-        ? storedProject
-        : Atom.make(null),
-  });
-  const registry = AtomRegistry.make();
-  yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
-  const openScratch = Effect.promise(() =>
-    commands.openScratch.run(registry, { environmentId: ENVIRONMENT_ID, input: {} }),
-  );
-  return { registry, storedProject, openScratch };
-});
+    );
+    const projects = createProjectEnvironmentAtoms(runtime, { projectAtom: () => Atom.make(null) });
+    const review = createReviewEnvironmentAtoms(runtime);
+    const registry = AtomRegistry.make();
+    yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+    const previews = [
+      { cwd: "/workspace/nested" },
+      { cwd: "/workspace/nested", commitSha: "abc123" },
+      { cwd: "/elsewhere" },
+    ].map((input) => review.diffPreview({ environmentId: TARGET.environmentId, input }));
+    const settle = Effect.forEach(previews, (preview) =>
+      // getResult resumes inside the query's listener and only unsubscribes once this yields.
+      AtomRegistry.getResult(registry, preview, { suspendOnWaiting: true }).pipe(
+        Effect.tap(() => Effect.yieldNow),
+      ),
+    );
+    for (const preview of previews) registry.mount(preview);
+    yield* settle;
 
-describe("openScratch", () => {
-  it.effect("resolves once the created project reaches the client store", () =>
-    Effect.gen(function* () {
-      const { registry, storedProject, openScratch } = yield* makeHarness();
-      const opening = yield* Effect.forkChild(openScratch);
-      yield* Effect.yieldNow;
-      registry.set(storedProject, PROJECT);
-      const result = yield* Fiber.join(opening);
-      expect(result).toMatchObject({ _tag: "Success", value: PROJECT });
-    }).pipe(Effect.scoped),
-  );
-});
+    yield* projects.writeFile.run(registry, {
+      environmentId: TARGET.environmentId,
+      input: { cwd: "/workspace", relativePath: "nested/src/a.ts", contents: "saved" },
+    });
+    yield* settle;
+
+    expect(Object.fromEntries(reads)).toEqual({
+      "/workspace/nested@working-tree": 2,
+      "/workspace/nested@abc123": 1,
+      "/elsewhere@working-tree": 1,
+    });
+  }),
+);
