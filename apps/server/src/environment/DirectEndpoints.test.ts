@@ -421,8 +421,13 @@ describe("DirectEndpoints Tailscale Serve", () => {
   );
 });
 
+// M3 Code fork: GitHub-hosted runners are cloud VMs that answer the cloud metadata probe, so the
+// server drops LAN addresses there and this test can't pass. Upstream's runners don't.
+const connectEffect =
+  process.env.RUNNER_ENVIRONMENT === "github-hosted" ? effectIt.effect.skip : effectIt.effect;
+
 describe("DirectEndpoints over T3 Connect", () => {
-  effectIt.effect("opens a loopback server to private networks only while T3 Connect is on", () =>
+  connectEffect("opens a loopback server to private networks only while T3 Connect is on", () =>
     Effect.gen(function* () {
       const tunnelWanted = yield* Queue.unbounded<boolean>();
       const listened = yield* Queue.unbounded<ReadonlyArray<string>>();
