@@ -238,6 +238,23 @@ jobs:
             ~/.cache/electron-builder/7zip@*/7zip-linux-*.tar.gz
           key: electron-builder-linux-tools-${{ inputs.arch }}-${{ hashFiles('node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/linux.js', 'node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/7zip.js') }}
 
+      # M3 Code fork: GitHub-hosted macOS images default to an older Xcode, but
+      # native/apple-speech needs the macOS 26+ SDK (SpeechTranscriber). Pick
+      # the newest installed Xcode 26 or later.
+      - name: Select newest Xcode (fork)
+        if: inputs.platform == 'mac' && github.repository != 'pingdotgg/t3code'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::notice title=Installed Xcodes::$(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+          xcode="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
+          if [[ -z "$xcode" ]]; then
+            echo "::error::No Xcode 26 or later on this runner."
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          echo "::notice title=Selected Xcode::$xcode $(xcodebuild -version | tr '\n' ' ')"
+
       - name: Ensure Rosetta for macOS x64 bytecode generation
         if: inputs.platform == 'mac' && inputs.arch == 'x64'
         shell: bash
