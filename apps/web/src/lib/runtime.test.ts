@@ -17,7 +17,14 @@ const answers = (...values: Array<boolean | null>) => {
 };
 
 describe("web runtime relay telemetry policy", () => {
-  it.each([
+  // M3 Code (fork): every case exports nothing, so the cases are typed explicitly.
+  it.each<{
+    surface: string;
+    desktopBridge: { getRelayTelemetryEnabled: () => boolean | null } | undefined;
+    exports: boolean;
+    tier?: "off" | null;
+    server?: boolean;
+  }>([
     {
       surface: "desktop opt-out",
       desktopBridge: { getRelayTelemetryEnabled: () => false },
@@ -26,7 +33,8 @@ describe("web runtime relay telemetry policy", () => {
     {
       surface: "desktop enabled",
       desktopBridge: { getRelayTelemetryEnabled: () => true },
-      exports: true,
+      // M3 Code (fork): relay traces are never exported.
+      exports: false,
     },
     {
       surface: "desktop enabled while this device's level is still loading",
