@@ -91,7 +91,8 @@ jobs:
                 echo "::notice title=${{ matrix.platform }} download::$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
                 exit 0 ;;
               ERRORED|CANCELED)
-                echo "::error title=${{ matrix.platform }} build $status::$(echo "$view" | jq -c '.error // {}' | cut -c1-900)"
+                echo "$view" | jq '{status, error, priority, createdAt, updatedAt, completedAt, expirationDate, initiatingActor, metrics}' || true
+                echo "::error title=${{ matrix.platform }} build $status::$(echo "$view" | jq -c '{error, priority, createdAt, completedAt, initiatingActor}' | cut -c1-900)"
                 exit 1 ;;
             esac
             sleep 30
