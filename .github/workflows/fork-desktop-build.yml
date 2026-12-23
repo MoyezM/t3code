@@ -9,6 +9,9 @@ name: Fork desktop build
 # publish targets are used. Versions use the -preview.YYYYMMDD.N form, which
 # leaves the app with no auto-update feed, so it never updates itself to
 # upstream T3 Code.
+#
+# If a macOS job ends "not acquired by Runner of type hosted", GitHub had no
+# macos-15-intel runner free; push again to retry (the token can't rerun jobs).
 
 on:
   push:
