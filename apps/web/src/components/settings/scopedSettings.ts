@@ -798,10 +798,10 @@ async function persistScopedSettingsPlan(
             resolveVersionMismatch(environment.serverVersion) === null
               ? m(
                   msg(
-                    "This setting no longer exists in the T3 Code version this environment runs.",
+                    "This setting no longer exists in the M3 Code version this environment runs.",
                   ),
                 )
-              : m(msg("This environment does not support this setting. Update T3 Code on it.")),
+              : m(msg("This environment does not support this setting. Update M3 Code on it.")),
         },
       ];
     }
