@@ -829,5 +829,8 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
         );
       expect(violations).toEqual([]);
     }),
+    // M3 Code fork: GitHub-hosted runners are slower than upstream's Blacksmith
+    // runners, so the default 5s test timeout is too tight for this benchmark.
+    30_000,
   );
 });
