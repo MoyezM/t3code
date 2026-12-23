@@ -10,9 +10,13 @@ name: Fork desktop build
 # leaves the app with no auto-update feed, so it never updates itself to
 # upstream T3 Code.
 #
-# If a macOS job ends "not acquired by Runner of type hosted", GitHub had no
-# macos-15-intel runner free; push again to retry (the token can't rerun jobs).
-# Last retried: 2026-12-23 (main 88566a7d).
+# GitHub's hosted macOS pools sometimes have no free runner, and a job that
+# waits about 15 minutes ends "not acquired by Runner of type hosted". So each
+# Mac arch starts on its own pool (arm64 on macos-15, x64 on macos-15-intel)
+# and, if that job doesn't succeed, retries once on the other pool. Publish
+# still runs when a Mac build is missing: it carries that dmg over from the
+# previous release, so the Windows and Linux links always update and the Mac
+# links never break. The run then shows failed even though it published.
 
 on:
   push:
@@ -131,10 +135,9 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.bundle.outputs.relay_url }}
       label: macOS arm64
-      # Cross-built on the Intel pool: GitHub's hosted arm64 macOS runners never picked up
-      # this job on two runs (capacity). Native packages ship prebuilds for both Darwin
-      # architectures, so no arm64 host is needed; the launch check can't run on Intel.
-      runner: macos-15-intel
+      # Native arm64 pool; desktop_mac_arm64_retry cross-builds on Intel if this
+      # job doesn't get a runner.
+      runner: macos-15
       platform: mac
       target: dmg
       arch: arm64
@@ -157,13 +160,65 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.bundle.outputs.relay_url }}
       label: macOS x64
-      # Native Intel runner: a separate pool from the arm64 one, which ran out of capacity on the first run.
+      # Native Intel pool; desktop_mac_x64_retry builds on arm64 (Rosetta) if this
+      # job doesn't get a runner.
       runner: macos-15-intel
       platform: mac
       target: dmg
       arch: x64
       rust_target: x86_64-apple-darwin
       resource_key: darwin-x64
+
+  # Second try on the other macOS pool when the first job didn't succeed
+  # (usually "not acquired": no hosted runner free for ~15 min).
+  desktop_mac_arm64_retry:
+    name: Desktop macOS arm64 (retry)
+    needs: [bundle, desktop_mac_arm64]
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_mac_arm64.result != 'success' }}
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.bundle.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: preview
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ needs.bundle.outputs.relay_url }}
+      label: macOS arm64 (retry)
+      # Cross-built on Intel: native packages ship prebuilds for both Darwin archs.
+      runner: macos-15-intel
+      platform: mac
+      target: dmg
+      arch: arm64
+      rust_target: aarch64-apple-darwin
+      resource_key: darwin-arm64
+      launch_check: false
+      save_pnpm_store: false
+
+  desktop_mac_x64_retry:
+    name: Desktop macOS x64 (retry)
+    needs: [bundle, desktop_mac_x64]
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_mac_x64.result != 'success' }}
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.bundle.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: preview
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ needs.bundle.outputs.relay_url }}
+      label: macOS x64 (retry)
+      # Built on arm64 under Rosetta, as upstream's release does.
+      runner: macos-15
+      platform: mac
+      target: dmg
+      arch: x64
+      rust_target: x86_64-apple-darwin
+      resource_key: darwin-x64
+      save_pnpm_store: false
 
   desktop_linux_x64:
     name: Desktop Linux x64
@@ -213,7 +268,18 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [bundle, desktop_mac_arm64, desktop_mac_x64, desktop_linux_x64, desktop_win_x64]
+    needs:
+      [
+        bundle,
+        desktop_mac_arm64,
+        desktop_mac_arm64_retry,
+        desktop_mac_x64,
+        desktop_mac_x64_retry,
+        desktop_linux_x64,
+        desktop_win_x64,
+      ]
+    # Runs when Windows and Linux built, even if a Mac build is missing.
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -226,20 +292,30 @@ jobs:
           path: builds
 
       # Fixed names, so releases/latest/download/<name> is a stable link.
+      # A Mac build that is missing (no runner on either pool) is carried over
+      # from the previous release, so its latest/download link keeps working.
       - name: Name release assets
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ls -R builds
+          ls -R builds || true
           mkdir -p assets
-          pick() { # <dir> <glob> <name>
+          : > carried.txt
+          pick() { # <dir> <glob> <name> [carry]
             shopt -s nullglob
             local files=(builds/$1/$2)
-            if (( ${#files[@]} == 0 )); then echo "::error::No $2 in $1"; exit 1; fi
-            cp "${files[0]}" "assets/$3"
+            if (( ${#files[@]} > 0 )); then cp "${files[0]}" "assets/$3"; return; fi
+            if [[ "${4:-}" == carry ]] && gh release download --repo "$GITHUB_REPOSITORY" --pattern "$3" --dir assets; then
+              echo "::warning::No new $3 in this run; carried over from the previous release."
+              echo "$3" >> carried.txt
+              return
+            fi
+            echo "::error::No $2 in $1"; exit 1
           }
-          pick desktop-mac-arm64 '*.dmg' M3-Code-macOS-arm64.dmg
-          pick desktop-mac-x64 '*.dmg' M3-Code-macOS-x64.dmg
+          pick desktop-mac-arm64 '*.dmg' M3-Code-macOS-arm64.dmg carry
+          pick desktop-mac-x64 '*.dmg' M3-Code-macOS-x64.dmg carry
           pick desktop-win-x64 '*.exe' M3-Code-Windows-x64-Setup.exe
           pick desktop-linux-x64 '*.AppImage' M3-Code-Linux-x64.AppImage
           ls -la assets
@@ -260,6 +336,14 @@ jobs:
           - macOS Intel: ${base}/M3-Code-macOS-x64.dmg
           - Windows: ${base}/M3-Code-Windows-x64-Setup.exe
           - Linux: ${base}/M3-Code-Linux-x64.AppImage
+          NOTES
+          if [[ -s carried.txt ]]; then
+            {
+              echo
+              echo "Not rebuilt this time (no macOS runner was free), carried over from the previous release: $(paste -sd, carried.txt | sed 's/,/, /g')."
+            } >> notes.md
+          fi
+          cat >> notes.md <<NOTES
 
           These builds are not signed. On macOS, right-click the app and choose Open (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code.app"\`). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES
