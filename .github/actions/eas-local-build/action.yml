@@ -51,7 +51,8 @@ runs:
         } >> "$GITHUB_ENV"
 
     - name: Mount Android build cache
-      if: inputs.platform == 'android' && inputs.cache == 'true'
+      # M3 Code fork: sticky disks exist only on Blacksmith runners, which forks don't get.
+      if: inputs.platform == 'android' && inputs.cache == 'true' && github.repository == 'pingdotgg/t3code'
       uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
       with:
         key: ${{ github.repository }}-android-${{ inputs.environment == 'production' && 'store' || 'preview' }}-build
@@ -65,7 +66,9 @@ runs:
         rm -rf "$EAS_LOCAL_BUILD_WORKINGDIR"
         # No daemon: nothing should hold the sticky disk open when it is committed.
         printf 'org.gradle.caching=true\norg.gradle.daemon=false\n' > "$GRADLE_USER_HOME/gradle.properties"
-        sudo sed -i 's|http://|https://|g' /etc/apt/blacksmith-ubuntu-mirrors.txt /etc/apt/sources.list.d/ubuntu.sources
+        for f in /etc/apt/blacksmith-ubuntu-mirrors.txt /etc/apt/sources.list.d/ubuntu.sources; do
+          if [ -f "$f" ]; then sudo sed -i 's|http://|https://|g' "$f"; fi
+        done
         sudo apt-get update -qq && sudo apt-get install -y -qq ccache
         ccache --zero-stats
 

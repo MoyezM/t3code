@@ -1,0 +1,100 @@
+name: Fork mobile test builds
+
+# M3 Code fork: installable test builds on Expo's cloud builders, no store accounts needed.
+# Android: an internal-distribution APK (fork-apk profile). iOS: a Simulator build
+# (fork-simulator profile). Each build's page and download link show as run notices.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which builds to run
+        type: choice
+        default: all
+        options: [all, android, ios]
+  push:
+    branches: [fork/mobile-builds]
+    paths:
+      - .github/workflows/fork-mobile-test-builds.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'MoyezM/t3code'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON((github.event_name == 'push' || inputs.platform == 'all') && '["android","ios"]' || format('["{0}"]', inputs.platform)) }}
+    name: ${{ matrix.platform }} test build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+      PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --filter=@t3tools/mobile...
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      - name: Start the build
+        id: start
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set +e
+          out="$(eas build --platform ${{ matrix.platform }} --profile "$PROFILE" --non-interactive --no-wait --json 2>build.err)"; code=$?
+          set -e
+          cat build.err
+          echo "$out"
+          if [ $code -ne 0 ]; then
+            echo "::error title=${{ matrix.platform }} start::$(tail -8 build.err | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          fi
+          json="$(echo "$out" | sed -n '/^\[/,$p')"
+          id="$(echo "$json" | jq -r '.[0].id')"
+          owner="$(npx expo config --json --type public | jq -r '.owner')"
+          slug="$(npx expo config --json --type public | jq -r '.slug')"
+          page="https://expo.dev/accounts/$owner/projects/$slug/builds/$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "::notice title=${{ matrix.platform }} build page::$page"
+
+      - name: Wait for the build
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_ID: ${{ steps.start.outputs.id }}
+        run: |
+          for i in $(seq 1 270); do
+            view="$(eas build:view "$BUILD_ID" --json 2>/dev/null | sed -n '/^{/,$p')"
+            status="$(echo "$view" | jq -r '.status')"
+            case "$status" in
+              FINISHED)
+                echo "::notice title=${{ matrix.platform }} download::$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
+                exit 0 ;;
+              ERRORED|CANCELED)
+                echo "::error title=${{ matrix.platform }} build $status::$(echo "$view" | jq -c '.error // {}' | cut -c1-900)"
+                exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error title=${{ matrix.platform }} timeout::Build still $status after the wait; see the build page."
+          exit 1

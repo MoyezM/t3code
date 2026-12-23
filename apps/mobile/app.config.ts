@@ -19,6 +19,14 @@ const runtimeVersionPolicy =
 const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
+// M3 Code fork: the Expo project, Apple team and store apps below are the fork's own,
+// not upstream's. Values marked FORK_TODO are filled in once they exist.
+const FORK_EXPO_OWNER = "mfmansoo";
+const FORK_EXPO_PROJECT_ID = "8b143926-46ac-4b32-a6b0-cadae9841ef4";
+const FORK_EXPO_SLUG = "m3-code";
+// Empty until the fork has an Apple Developer account (Simulator builds need none).
+const FORK_APPLE_TEAM_ID = "";
+
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
 
@@ -67,26 +75,26 @@ const RELEASE_ASSETS = {
 
 const VARIANT_CONFIG = {
   development: {
-    appName: "T3 Code Dev",
-    scheme: "t3code-dev",
-    iosBundleIdentifier: "com.t3tools.t3code.dev",
-    androidPackage: "com.t3tools.t3code.dev",
+    appName: "M3 Code Dev",
+    scheme: "m3code-dev",
+    iosBundleIdentifier: "com.moyezm.m3code.dev",
+    androidPackage: "com.moyezm.m3code.dev",
     relyingParty: "clerk.t3.codes",
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
-    appName: "T3 Code Preview",
-    scheme: "t3code-preview",
-    iosBundleIdentifier: "com.t3tools.t3code.preview",
-    androidPackage: "com.t3tools.t3code.preview",
+    appName: "M3 Code Preview",
+    scheme: "m3code-preview",
+    iosBundleIdentifier: "com.moyezm.m3code.preview",
+    androidPackage: "com.moyezm.m3code.preview",
     relyingParty: "clerk.t3.codes",
     assets: PREVIEW_ASSETS,
   },
   production: {
-    appName: "T3 Code",
-    scheme: "t3code",
-    iosBundleIdentifier: "com.t3tools.t3code",
-    androidPackage: "com.t3tools.t3code",
+    appName: "M3 Code",
+    scheme: "m3code",
+    iosBundleIdentifier: "com.moyezm.m3code",
+    androidPackage: "com.moyezm.m3code",
     relyingParty: "clerk.t3.codes",
     assets: RELEASE_ASSETS,
   },
@@ -232,7 +240,7 @@ const microphonePermission =
 
 const config: ExpoConfig = {
   name: variant.appName,
-  slug: "t3-code",
+  slug: FORK_EXPO_SLUG,
   platforms: ["ios", "android"],
   scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
@@ -245,7 +253,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   updates: {
     enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    url: `https://u.expo.dev/${FORK_EXPO_PROJECT_ID}`,
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -255,7 +263,7 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
+    appleTeamId: FORK_APPLE_TEAM_ID || undefined,
     associatedDomains: [
       `applinks:${variant.relyingParty}`,
       `webcredentials:${variant.relyingParty}`,
@@ -507,10 +515,10 @@ const config: ExpoConfig = {
       tracesToken: null,
     },
     eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+      projectId: FORK_EXPO_PROJECT_ID,
     },
   },
-  owner: "pingdotgg",
+  owner: FORK_EXPO_OWNER,
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

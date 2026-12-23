@@ -56,6 +56,19 @@
         "image": "macos-tahoe-26.6-xcode-27.1"
       }
     },
+    "fork-apk": {
+      "extends": "preview",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "fork-simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true,
+        "image": "macos-tahoe-26.6-xcode-27.1"
+      }
+    },
     "testflight": {
       "extends": "production",
       "env": {
@@ -87,7 +100,7 @@
     },
     "production": {
       "ios": {
-        "ascAppId": "6787819824"
+        "ascAppId": "FORK_TODO_ASC_APP_ID"
       },
       "android": {
         "track": "internal"

@@ -76,7 +76,9 @@ permissions:
 jobs:
   production:
     name: EAS ${{ inputs.profile || 'production' }} ${{ github.event_name == 'push' && 'auto' || inputs.mode }}
-    if: github.repository == 'pingdotgg/t3code'
+    # M3 Code fork: runs on the fork only once its store accounts exist (repo variable M3_STORE_BUILDS=true).
+    # Until then, installable test builds come from fork-mobile-test-builds.yml.
+    if: github.repository == 'MoyezM/t3code' && vars.M3_STORE_BUILDS == 'true'
     runs-on: ubuntu-24.04
     # Serialize runs so OTAs publish in merge order. GitHub keeps at most one
     # queued job per group, so a burst of merges collapses into one run of the
@@ -177,8 +179,10 @@ jobs:
           import { parseEnv } from "node:util";
           const env = parseEnv(readFileSync(".env.local", "utf8"));
           const googleServicesFile = env.T3CODE_ANDROID_GOOGLE_SERVICES_FILE;
+          // M3 Code fork: optional until the fork has its own Firebase project (Android push only).
           if (!googleServicesFile) {
-            throw new Error("T3CODE_ANDROID_GOOGLE_SERVICES_FILE is missing from the production environment");
+            console.log("::warning::T3CODE_ANDROID_GOOGLE_SERVICES_FILE is not set; building Android without Firebase push");
+            process.exit(0);
           }
           appendFileSync(process.env.GITHUB_ENV, `T3CODE_ANDROID_GOOGLE_SERVICES_FILE=${googleServicesFile}\n`);
           NODE
