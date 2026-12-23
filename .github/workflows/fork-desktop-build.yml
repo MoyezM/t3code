@@ -127,7 +127,7 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.bundle.outputs.relay_url }}
       label: macOS arm64
-      runner: macos-latest
+      runner: macos-15
       platform: mac
       target: dmg
       arch: arm64
@@ -150,7 +150,8 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.bundle.outputs.relay_url }}
       label: macOS x64
-      runner: macos-latest
+      # Native Intel runner: a separate pool from the arm64 one, which ran out of capacity on the first run.
+      runner: macos-15-intel
       platform: mac
       target: dmg
       arch: x64
