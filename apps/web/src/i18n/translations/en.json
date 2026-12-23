@@ -3622,8 +3622,6 @@
   "a480b18658a30b68": "Open link",
   "012159ac7b90ba7c": "Unable to open pull request link",
   "de1be67854b45646": "Invalid keybinding.",
-  "d8c1d99f74954d77": "No environment is selected.",
-  "68a71b09cb86bb87": "This connection cannot restart the resource monitor.",
   "1a7617a039b685ae": ["Close terminal \"", ["label"], "\"?"],
   "6d38a02add68cecc": "This stops the running process and clears its history.",
   "856b41668d12d886": ["Close ", ["count", "plural", { "one": [["count"], " terminal"], "other": [["count"], " terminals"] }], "?"],

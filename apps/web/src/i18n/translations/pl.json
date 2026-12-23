@@ -4614,8 +4614,6 @@
   "a480b18658a30b68": "Otwórz link",
   "012159ac7b90ba7c": "Nie można otworzyć linku pull requesta",
   "de1be67854b45646": "Nieprawidłowy skrót klawiszowy.",
-  "d8c1d99f74954d77": "Nie wybrano środowiska.",
-  "68a71b09cb86bb87": "To połączenie nie może ponownie uruchomić monitora zasobów.",
   "1a7617a039b685ae": ["Zamknąć terminal \\\"", ["label"], "\\\"?"],
   "6d38a02add68cecc": "To zatrzyma uruchomiony proces i wyczyści jego historię.",
   "856b41668d12d886": ["Zamknąć ", ["count", "plural", { "few": [["count"], " terminale"], "many": [["count"], " terminali"], "one": [["count"], " terminal"], "other": [["count"], " terminali"] }], "?"],

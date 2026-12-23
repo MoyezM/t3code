@@ -4147,8 +4147,6 @@
   "a480b18658a30b68": "Ouvrir le lien",
   "012159ac7b90ba7c": "Impossible d’ouvrir le lien de la pull request",
   "de1be67854b45646": "Raccourci clavier non valide.",
-  "d8c1d99f74954d77": "Aucun environnement n’est sélectionné.",
-  "68a71b09cb86bb87": "Cette connexion ne peut pas redémarrer le moniteur de ressources.",
   "1a7617a039b685ae": ["Fermer le terminal « ", ["label"], " » ?"],
   "6d38a02add68cecc": "Cela arrête le processus en cours et efface son historique.",
   "856b41668d12d886": ["Fermer ", ["count", "plural", { "one": [["count"], " terminal"], "other": [["count"], " terminaux"] }], " ?"],

@@ -4281,8 +4281,6 @@
   "a480b18658a30b68": "Link öffnen",
   "012159ac7b90ba7c": "Pull-Request-Link kann nicht geöffnet werden",
   "de1be67854b45646": "Ungültiges Tastenkürzel.",
-  "d8c1d99f74954d77": "Keine Umgebung ausgewählt.",
-  "68a71b09cb86bb87": "Diese Verbindung kann den Ressourcenmonitor nicht neu starten.",
   "1a7617a039b685ae": ["Terminal „", ["label"], "“ schließen?"],
   "6d38a02add68cecc": "Dadurch wird der laufende Prozess gestoppt und sein Verlauf gelöscht.",
   "856b41668d12d886": [["count", "plural", { "one": [["count"], " Terminal"], "other": [["count"], " Terminals"] }], " schließen?"],

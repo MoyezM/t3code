@@ -4080,8 +4080,6 @@
   "a480b18658a30b68": "Abrir link",
   "012159ac7b90ba7c": "Não foi possível abrir o link do pull request",
   "de1be67854b45646": "Atalho de teclado inválido.",
-  "d8c1d99f74954d77": "Nenhum ambiente selecionado.",
-  "68a71b09cb86bb87": "Esta conexão não pode reiniciar o monitor de recursos.",
   "1a7617a039b685ae": ["Fechar o terminal \"", ["label"], "\"?"],
   "6d38a02add68cecc": "Isso encerra o processo em execução e apaga o histórico dele.",
   "856b41668d12d886": ["Fechar ", ["count", "plural", { "one": [["count"], " terminal"], "other": [["count"], " terminais"] }], "?"],
