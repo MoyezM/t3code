@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const answers = (...values: Array<boolean | null>) => {
+const answers = (...values: Array<boolean | null>): (() => boolean | null) => {
   let call = 0;
   return () => values[Math.min(call++, values.length - 1)] ?? null;
 };
@@ -108,13 +108,8 @@ describe("web runtime relay telemetry policy", () => {
       await freshRuntime.dispose();
     }
 
-    if (exports) {
-      expect(fetchFn).toHaveBeenCalledOnce();
-      expect(String(fetchFn.mock.calls[0]?.[0])).toBe("https://telemetry.example.test/v1/traces");
-      const payload = new TextDecoder().decode(fetchFn.mock.calls[0]?.[1]?.body as Uint8Array);
-      expect(payload).toContain('"name":"relay.first-operation"');
-    } else {
-      expect(fetchFn).not.toHaveBeenCalled();
-    }
+    // M3 Code (fork): relay traces are never exported, so nothing reaches the network.
+    expect(exports).toBe(false);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });
