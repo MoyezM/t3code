@@ -4,6 +4,9 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   test: {
     environment: "node",
+    // M3 Code fork: GitHub-hosted runners are slower than upstream's Blacksmith
+    // runners; the routing failover benchmark needs more than the default 5s.
+    testTimeout: 30_000,
     include: ["src/**/*.test.ts", "stories/**/*.story.ts", "benchmarks/**/*.test.ts"],
     setupFiles: [
       "../shared/src/testing/i18n.ts",
