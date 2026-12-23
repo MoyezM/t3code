@@ -21,20 +21,17 @@ permissions:
 
 jobs:
   build:
-    if: github.repository == 'MoyezM/t3code' && (github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == matrix.platform)
+    if: github.repository == 'MoyezM/t3code'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: android
-            profile: fork-apk
-          - platform: ios
-            profile: fork-simulator
+        platform: ${{ fromJSON((github.event_name == 'push' || inputs.platform == 'all') && '["android","ios"]' || format('["{0}"]', inputs.platform)) }}
     name: ${{ matrix.platform }} test build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       NODE_OPTIONS: --max-old-space-size=8192
+      PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -64,7 +61,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set +e
-          out="$(eas build --platform ${{ matrix.platform }} --profile ${{ matrix.profile }} --non-interactive --no-wait --json 2>build.err)"; code=$?
+          out="$(eas build --platform ${{ matrix.platform }} --profile "$PROFILE" --non-interactive --no-wait --json 2>build.err)"; code=$?
           set -e
           cat build.err
           echo "$out"

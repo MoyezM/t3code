@@ -30,7 +30,8 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
 const FORK_EXPO_OWNER = "mfmansoo";
 const FORK_EXPO_PROJECT_ID = "8b143926-46ac-4b32-a6b0-cadae9841ef4";
 const FORK_EXPO_SLUG = "m3-code";
-const FORK_APPLE_TEAM_ID = "FORK_TODO_APPLE_TEAM_ID";
+// Empty until the fork has an Apple Developer account (Simulator builds need none).
+const FORK_APPLE_TEAM_ID = "";
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
@@ -268,7 +269,7 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: FORK_APPLE_TEAM_ID,
+    appleTeamId: FORK_APPLE_TEAM_ID || undefined,
     associatedDomains: [
       `applinks:${variant.relyingParty}`,
       `webcredentials:${variant.relyingParty}`,
