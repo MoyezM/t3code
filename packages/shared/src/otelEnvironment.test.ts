@@ -142,196 +142,63 @@ describe("OtelEnvironment", () => {
       }),
     );
   });
+});
 
-  describe("resolveSignalEndpoint", () => {
+// M3 Code fork: telemetry is removed. Nothing is exported, whatever the environment or a saved
+// setting says.
+describe("M3 Code has no telemetry", () => {
+  it("never resolves an OTLP endpoint", () => {
     const t3Export = {
       protocol: "http/json",
-      headers: { "x-key": "t3" },
+      headers: undefined,
       exportIntervalMs: 5_000,
     } as const;
-    const withLogs = (logs: OtelEnvironment.OtelSignal, disabled = false) => ({
+    const otel = {
       ...OtelEnvironment.none,
-      disabled,
-      logs,
-    });
-    const otelExport = OtelEnvironment.OtelSignal.Export({
-      url: "http://otel:4318/v1/logs",
-      variable: "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-      protocol: "http/protobuf",
-      headers: { "x-key": "otel" },
-    });
-    it.each([
-      {
-        name: "T3CODE_OTLP_*_URL wins over a signal the OTEL variables turned off",
-        otel: withLogs(OtelEnvironment.OtelSignal.Off()),
-        t3Url: "http://t3:4318/v1/logs",
-        expected: {
-          url: "http://t3:4318/v1/logs",
-          export: t3Export,
-          source: "environment" as const,
-          variable: "T3CODE_OTLP_LOGS_URL",
-        },
-      },
-      {
-        name: "an OTEL endpoint brings its headers and protocol over the fallback",
-        otel: withLogs(otelExport),
-        t3Url: " ",
-        expected: {
-          url: "http://otel:4318/v1/logs",
-          export: {
-            protocol: "http/protobuf" as const,
-            headers: { "x-key": "otel" },
-            exportIntervalMs: 5_000,
-          },
-          source: "environment" as const,
-          variable: "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-        },
-      },
-      {
-        name: "a signal the OTEL variables turned off does not fall through",
-        otel: withLogs(OtelEnvironment.OtelSignal.Off()),
-        t3Url: undefined,
-        expected: undefined,
-      },
-      {
-        name: "an unset signal takes the first non-blank fallback, without the T3CODE_OTLP_HEADERS",
-        otel: withLogs(OtelEnvironment.OtelSignal.Unset()),
-        t3Url: undefined,
-        expected: {
-          url: "http://settings:4318/v1/logs",
-          export: { ...t3Export, headers: undefined },
-          source: "settings" as const,
-        },
-      },
-      {
-        name: "a desktop bootstrap URL that differs from the setting wins as the desktop's own",
-        otel: withLogs(OtelEnvironment.OtelSignal.Unset()),
-        t3Url: undefined,
-        bootstrapUrl: "http://desktop:4318/v1/logs",
-        expected: {
-          url: "http://desktop:4318/v1/logs",
-          export: t3Export,
-          source: "bootstrap" as const,
-        },
-      },
-    ])("$name", ({ otel, t3Url, bootstrapUrl = "", expected }) => {
-      assert.deepStrictEqual(
+      traces: OtelEnvironment.OtelSignal.Export({
+        url: "https://collector.example.test/v1/traces",
+        variable: "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        protocol: "http/protobuf",
+        headers: undefined,
+      }),
+    };
+    for (const signal of ["traces", "metrics", "logs"] as const) {
+      assert.isUndefined(
         OtelEnvironment.resolveSignalEndpoint(
           otel,
-          "logs",
-          { url: t3Url, export: t3Export },
-          { bootstrapUrl, settingsUrl: "http://settings:4318/v1/logs" },
+          signal,
+          { url: "https://t3.example.test/v1/traces", export: t3Export },
+          {
+            bootstrapUrl: "https://bootstrap.example.test",
+            settingsUrl: "https://settings.example.test",
+          },
         ),
-        expected,
       );
-    });
+    }
   });
-});
 
-describe("isRelayTracingEnabled", () => {
-  it("turns off for DO_NOT_TRACK, even when T3 telemetry is on", () => {
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "1" }));
+  it("never sends relay traces", () => {
+    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({}));
     assert.isFalse(
       OtelEnvironment.isRelayTracingEnabled({
-        DO_NOT_TRACK: "true",
         T3CODE_TELEMETRY_ENABLED: "1",
-      }),
-    );
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "0" }));
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "" }));
-  });
-
-  it("defaults on and respects the T3CODE SDK override of the standard kill switch", () => {
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({}));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ OTEL_SDK_DISABLED: "true" }));
-    assert.isTrue(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "true",
         T3CODE_OTEL_SDK_DISABLED: "false",
-      }),
-    );
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "true",
       }),
     );
   });
 
-  it.effect("product opt-out beats SDK enable without disabling user-configured tracing", () =>
-    Effect.gen(function* () {
-      const env = {
-        T3CODE_TELEMETRY_ENABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-        OTEL_SDK_DISABLED: "true",
-        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://user.example.test/v1/traces",
-      };
-      assert.isFalse(OtelEnvironment.isRelayTracingEnabled(env));
-
-      const otel = yield* load(env);
-      assert.isFalse(otel.disabled);
+  it("reports telemetry off and locked, whatever is saved or set", () => {
+    for (const [env, configuredTier] of [
+      [{}, undefined],
+      [{}, "full"],
+      [{ T3CODE_TELEMETRY_ENABLED: "true" }, "minimal"],
+      [{ T3CODE_TELEMETRY_TIER: "full" }, undefined],
+    ] as const) {
       assert.deepStrictEqual(
-        otel.traces,
-        OtelEnvironment.OtelSignal.Export({
-          url: env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
-          variable: "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-          protocol: "http/protobuf",
-          headers: undefined,
-        }),
+        OtelEnvironment.resolveTelemetryStatus({ env, configuredTier }),
+        OtelEnvironment.M3CODE_TELEMETRY_STATUS,
       );
-    }),
-  );
-});
-
-describe("resolveTelemetryStatus", () => {
-  const tierOf = (
-    env: Record<string, string>,
-    configuredTier?: "off" | "minimal" | "full",
-    deniedByPolicy?: string,
-  ) => {
-    const status = OtelEnvironment.resolveTelemetryStatus({ env, configuredTier, deniedByPolicy });
-    return [status.effectiveTier, status.lockDetail ?? null] as const;
-  };
-
-  it("uses the saved choice, with Minimal as the default", () => {
-    assert.deepStrictEqual(tierOf({}), ["minimal", null]);
-    assert.deepStrictEqual(tierOf({}, "full"), ["full", null]);
-    assert.deepStrictEqual(tierOf({}, "off"), ["off", null]);
-  });
-
-  it("lets an opt-out win over every opt-in", () => {
-    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "full" }, "full", "Acme"), [
-      "off",
-      "Acme",
-    ]);
-    assert.deepStrictEqual(tierOf({ DO_NOT_TRACK: "1", T3CODE_TELEMETRY_TIER: "full" }), [
-      "off",
-      "DO_NOT_TRACK",
-    ]);
-    assert.deepStrictEqual(
-      tierOf({ T3CODE_TELEMETRY_ENABLED: "false", T3CODE_TELEMETRY_TIER: "full" }),
-      ["off", "T3CODE_TELEMETRY_ENABLED"],
-    );
-    assert.deepStrictEqual(tierOf({ CI: "true" }, "full"), ["off", "CI"]);
-  });
-
-  it("locks to the environment's tier, and reads an unknown tier as off", () => {
-    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "Full" }, "off"), [
-      "full",
-      "T3CODE_TELEMETRY_TIER",
-    ]);
-    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "everything" }, "full"), [
-      "off",
-      "T3CODE_TELEMETRY_TIER",
-    ]);
-    // `T3CODE_TELEMETRY_ENABLED=true` turns telemetry on at the saved tier, never above it.
-    assert.deepStrictEqual(tierOf({ CI: "true", T3CODE_TELEMETRY_ENABLED: "true" }, "off"), [
-      "minimal",
-      "T3CODE_TELEMETRY_ENABLED",
-    ]);
-    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_ENABLED: "true" }, "full"), [
-      "full",
-      "T3CODE_TELEMETRY_ENABLED",
-    ]);
+    }
+    assert.strictEqual(OtelEnvironment.M3CODE_TELEMETRY_STATUS.effectiveTier, "off");
   });
 });
