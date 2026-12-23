@@ -127,13 +127,16 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.bundle.outputs.relay_url }}
       label: macOS arm64
-      runner: macos-15
+      # Cross-built on the Intel pool: GitHub's hosted arm64 macOS runners never picked up
+      # this job on two runs (capacity). Native packages ship prebuilds for both Darwin
+      # architectures, so no arm64 host is needed; the launch check can't run on Intel.
+      runner: macos-15-intel
       platform: mac
       target: dmg
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
-      launch_check: true
+      launch_check: false
       save_pnpm_store: false
 
   desktop_mac_x64:
