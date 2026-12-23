@@ -1016,7 +1016,7 @@ describe("AcpAdapter", () => {
         const firstDef = yield* runTurn("/src/app.ts crashes on startup.");
         assert.equal(firstDef.textBlockCount, 2);
         assert.include(firstDef.prompt, "M3 Code interaction mode: Default");
-        assert.notInclude(firstDef.prompt, "## M3 Code browser");
+        assert.notInclude(firstDef.prompt, "## T3 Code browser");
         assert.include(firstDef.prompt, "M3 Code orchestration");
         assert.include(firstDef.prompt, "<runtime_info>");
         assert.equal(firstDef.configWriteCount, 0);
@@ -1056,7 +1056,7 @@ describe("AcpAdapter", () => {
   ) => {
     const text = blocks[0]?.text ?? "";
     assert.include(text, "M3 Code interaction mode: Default");
-    assert.include(text, "## M3 Code browser");
+    assert.include(text, "## T3 Code browser");
     assert.include(text, "M3 Code orchestration");
     assert.include(text, `<user_request>\n${request}\n</user_request>`);
     assert.include(blocks[1]?.text ?? "", "<runtime_info>");
