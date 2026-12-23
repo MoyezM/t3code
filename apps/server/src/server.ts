@@ -984,12 +984,8 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
       HealthTelemetry.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
     ).pipe(
       Layer.provideMerge(
-        // The secret store lets analytics read the linked account again after an opt-in.
-        AnalyticsService.layer.pipe(
-          Layer.provide(ManagedPolicy.layer),
-          Layer.provide(layerServerSettings),
-          Layer.provide(ServerSecretStore.layer),
-        ),
+        // M3 Code fork: analytics is a no-op that needs nothing.
+        AnalyticsService.layer,
       ),
     ),
   ),
