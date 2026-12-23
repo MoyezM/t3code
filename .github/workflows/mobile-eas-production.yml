@@ -76,8 +76,9 @@ permissions:
 jobs:
   production:
     name: EAS ${{ inputs.profile || 'production' }} ${{ github.event_name == 'push' && 'auto' || inputs.mode }}
-    # M3 Code fork: runs on the fork, never on upstream's repo.
-    if: github.repository == 'MoyezM/t3code'
+    # M3 Code fork: runs on the fork only once its store accounts exist (repo variable M3_STORE_BUILDS=true).
+    # Until then, installable test builds come from fork-mobile-test-builds.yml.
+    if: github.repository == 'MoyezM/t3code' && vars.M3_STORE_BUILDS == 'true'
     runs-on: ubuntu-24.04
     # Serialize runs so OTAs publish in merge order. GitHub keeps at most one
     # queued job per group, so a burst of merges collapses into one run of the
