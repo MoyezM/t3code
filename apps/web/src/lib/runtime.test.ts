@@ -26,7 +26,8 @@ describe("web runtime relay telemetry policy", () => {
     {
       surface: "desktop enabled",
       desktopBridge: { getRelayTelemetryEnabled: () => true },
-      exports: true,
+      // M3 Code (fork): relay traces are never exported.
+      exports: false,
     },
     {
       surface: "desktop enabled while this device's level is still loading",

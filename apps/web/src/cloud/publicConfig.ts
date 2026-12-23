@@ -3,7 +3,7 @@ import {
   relayClerkTokenOptions,
 } from "@t3tools/shared/relayAuth";
 import type { TelemetryTier } from "@t3tools/contracts";
-import { makeConsent } from "@t3tools/shared/relayTracing";
+import { makeConsent, type RelayClientTracingConfig } from "@t3tools/shared/relayTracing";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Schema from "effect/Schema";
 
@@ -35,15 +35,6 @@ export function trimNonEmpty(value: string | undefined): string | null {
   return value?.trim() || null;
 }
 
-function normalizeSecureUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 function resolveConnectConfig() {
   const clerkPublishableKey = trimNonEmpty(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
   const clerkJwtTemplate = trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE);
@@ -63,15 +54,8 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
     clerkPublishableKey,
     clerkJwtTemplate,
     relayUrl: normalizeSecureRelayUrl(relayUrl ?? ""),
-    relayTracing: {
-      tracesUrl: normalizeSecureUrl(
-        (import.meta.env.VITE_RELAY_OTLP_TRACES_URL as string | undefined) ?? "",
-      ),
-      tracesDataset: trimNonEmpty(
-        import.meta.env.VITE_RELAY_OTLP_TRACES_DATASET as string | undefined,
-      ),
-      tracesToken: trimNonEmpty(import.meta.env.VITE_RELAY_OTLP_TRACES_TOKEN as string | undefined),
-    },
+    // M3 Code (fork): no relay trace endpoint is ever configured.
+    relayTracing: { tracesUrl: null, tracesDataset: null, tracesToken: null },
   };
 }
 
@@ -118,19 +102,9 @@ export function relayTelemetryEnabled(): boolean | null {
   return serverRelayTelemetry ?? (isHostedStaticApp() ? true : null);
 }
 
-export function resolveRelayTracingConfig() {
-  // The relay exporter is created during module initialization, so this must be synchronous.
-  if (relayTelemetryEnabled() === false) {
-    return null;
-  }
-  const { relayTracing } = resolveCloudPublicConfig();
-  return relayTracing.tracesUrl && relayTracing.tracesDataset && relayTracing.tracesToken
-    ? {
-        tracesUrl: relayTracing.tracesUrl,
-        tracesDataset: relayTracing.tracesDataset,
-        tracesToken: relayTracing.tracesToken,
-      }
-    : null;
+export function resolveRelayTracingConfig(): RelayClientTracingConfig | null {
+  // M3 Code (fork): relay traces never leave this device, whatever the build sets.
+  return null;
 }
 
 export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
