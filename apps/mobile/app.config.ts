@@ -27,8 +27,8 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
 
 // M3 Code fork: the Expo project, Apple team and store apps below are the fork's own,
 // not upstream's. Values marked FORK_TODO are filled in once they exist.
-const FORK_EXPO_OWNER = "FORK_TODO_EXPO_OWNER";
-const FORK_EXPO_PROJECT_ID = "FORK_TODO_EXPO_PROJECT_ID";
+const FORK_EXPO_OWNER = "mfmansoo";
+const FORK_EXPO_PROJECT_ID = "8b143926-46ac-4b32-a6b0-cadae9841ef4";
 const FORK_EXPO_SLUG = "m3-code";
 const FORK_APPLE_TEAM_ID = "FORK_TODO_APPLE_TEAM_ID";
 
