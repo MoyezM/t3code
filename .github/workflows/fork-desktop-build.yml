@@ -12,6 +12,7 @@ name: Fork desktop build
 #
 # If a macOS job ends "not acquired by Runner of type hosted", GitHub had no
 # macos-15-intel runner free; push again to retry (the token can't rerun jobs).
+# Last retried: 2026-12-23 (main 88566a7d).
 
 on:
   push:
