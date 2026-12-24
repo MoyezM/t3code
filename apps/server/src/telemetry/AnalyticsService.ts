@@ -1,11 +1,11 @@
 // M3 Code fork: telemetry is removed. This service keeps upstream's interface so its callers
 // still compile, but it reads no install ID, keeps nothing and sends nothing anywhere.
 import {
-  type ServerSetTelemetryTierInput,
-  type ServerSettingsError,
-  type ServerTelemetryStatus,
   TelemetryLockedError,
-} from "@t3tools/contracts";
+  type ServerSetTelemetryTierInput,
+  type ServerTelemetryStatus,
+} from "@t3tools/contracts/server";
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import { M3CODE_TELEMETRY_STATUS } from "@t3tools/shared/otelEnvironment";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
