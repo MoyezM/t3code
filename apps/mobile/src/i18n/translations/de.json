@@ -3036,7 +3036,13 @@
   "dd55ffa14363ed2b": ["Die Richtlinie von ", ["organization"], " erlaubt keinen Import von Browser-Cookies."],
   "dd955cc248d3f3c2": ["Die Richtlinie von ", ["organization"], " erlaubt nicht, die lokalen Server dieses Rechners auf anderen Geräten zu öffnen."],
   "dd51c3de69b95eeb": ["Die Richtlinie von ", ["organization"], " erlaubt keine Worktree-Layout-Befehle von Projekten."],
-  "c81eb168c8d879f8": ["Kontext vorbereiten, während der Agent mit ", ["providers"], " arbeitet. Für ", ["openCode"], " werden Änderungen beim nächsten Start des Servers durch M3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."],
+  "c81eb168c8d879f8": [
+    "Kontext vorbereiten, während der Agent mit ",
+    ["providers"],
+    " arbeitet. Für ",
+    ["openCode"],
+    " werden Änderungen beim nächsten Start des Servers durch M3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
+  ],
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
   "6df173423afc9e8e": "Bevor der Cache abläuft (Beta)",

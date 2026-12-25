@@ -41,7 +41,13 @@
   "dd55ffa14363ed2b": ["Die Richtlinie von ", ["organization"], " erlaubt keinen Import von Browser-Cookies."],
   "dd955cc248d3f3c2": ["Die Richtlinie von ", ["organization"], " erlaubt nicht, die lokalen Server dieses Rechners auf anderen Geräten zu öffnen."],
   "dd51c3de69b95eeb": ["Die Richtlinie von ", ["organization"], " erlaubt keine Worktree-Layout-Befehle von Projekten."],
-  "c81eb168c8d879f8": ["Kontext vorbereiten, während der Agent mit ", ["providers"], " arbeitet. Für ", ["openCode"], " werden Änderungen beim nächsten Start des Servers durch M3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."],
+  "c81eb168c8d879f8": [
+    "Kontext vorbereiten, während der Agent mit ",
+    ["providers"],
+    " arbeitet. Für ",
+    ["openCode"],
+    " werden Änderungen beim nächsten Start des Servers durch M3 Code wirksam. In Codex-Tests sanken Pausen von 7–8 Sekunden auf etwa 20 ms. Codex benötigt Remote-Kompaktierung v2 und übernimmt Änderungen im nächsten Zug."
+  ],
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
   "6df173423afc9e8e": "Bevor der Cache abläuft (Beta)",
@@ -6165,7 +6171,12 @@
   "be40f211fbbc30c2": "SSH-Verifizierungsabfrage fehlgeschlagen.",
   "525b4957642458df": "Diese SSH-Verifizierungsabfrage ist abgelaufen. Versuche erneut, dich zu verbinden.",
   "f76ea65218a25f9f": "SSH-Verifizierung erforderlich",
-  "c989d7da1a77eb8c": ["Gib das Passwort oder den Verifizierungscode ein, den", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " verlangt. M3 Code gibt deine Antwort an den lokalen SSH-Prozess weiter und hält sie im Arbeitsspeicher, um sie für diesen Host wiederzuverwenden. M3 Code schreibt sie nicht auf die Festplatte."],
+  "c989d7da1a77eb8c": [
+    "Gib das Passwort oder den Verifizierungscode ein, den",
+    " ",
+    { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } },
+    " verlangt. M3 Code gibt deine Antwort an den lokalen SSH-Prozess weiter und hält sie im Arbeitsspeicher, um sie für diesen Host wiederzuverwenden. M3 Code schreibt sie nicht auf die Festplatte."
+  ],
   "1c26f62937f27d39": "SSH-Schlüssel können ein Passwort ersetzen, aber dein Server kann trotzdem einen Verifizierungscode verlangen.",
   "542ef10ed251b050": "Zeitüberschreitung beim Faltbefehl.",
   "f3e4e502366e1243": "Faltzustand konnte nicht geändert werden.",

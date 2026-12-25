@@ -3008,7 +3008,13 @@
   "dd55ffa14363ed2b": ["La política de ", ["organization"], " no permite importar cookies del navegador."],
   "dd955cc248d3f3c2": ["La política de ", ["organization"], " no permite abrir los servidores locales de esta máquina en otros dispositivos."],
   "dd51c3de69b95eeb": ["La política de ", ["organization"], " no permite comandos de diseño de worktrees de proyectos."],
-  "c81eb168c8d879f8": ["Prepara el contexto mientras el agente trabaja con ", ["providers"], ". En ", ["openCode"], ", los cambios se aplican la próxima vez que M3 Code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."],
+  "c81eb168c8d879f8": [
+    "Prepara el contexto mientras el agente trabaja con ",
+    ["providers"],
+    ". En ",
+    ["openCode"],
+    ", los cambios se aplican la próxima vez que M3 Code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
+  ],
   "5d32a2f2dc3fa825": "Usar valor predeterminado",
   "9166fb07e13f1ba7": "Cuando vuelvas",
   "6df173423afc9e8e": "Antes de que caduque la caché (beta)",

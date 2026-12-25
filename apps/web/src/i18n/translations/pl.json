@@ -41,7 +41,13 @@
   "dd55ffa14363ed2b": ["Zasady ", ["organization"], " nie zezwalają na importowanie plików cookie przeglądarki."],
   "dd955cc248d3f3c2": ["Zasady ", ["organization"], " nie zezwalają na otwieranie lokalnych serwerów tego komputera na innych urządzeniach."],
   "dd51c3de69b95eeb": ["Polityka organizacji ", ["organization"], " nie pozwala na polecenia układu worktree projektów."],
-  "c81eb168c8d879f8": ["Przygotowuj kontekst, gdy agent pracuje z ", ["providers"], ". W przypadku ", ["openCode"], " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez M3 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."],
+  "c81eb168c8d879f8": [
+    "Przygotowuj kontekst, gdy agent pracuje z ",
+    ["providers"],
+    ". W przypadku ",
+    ["openCode"],
+    " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez M3 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
+  ],
   "5d32a2f2dc3fa825": "Użyj domyślnej",
   "9166fb07e13f1ba7": "Gdy wrócisz",
   "6df173423afc9e8e": "Zanim wygaśnie pamięć podręczna (beta)",
@@ -7630,7 +7636,18 @@
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repozytorium ", ["repository"]],
   "cd186c9e57ca07aa": ["Model ", ["model"]],
-  "4145de9e18522987": [["count", "plural", { "few": ["M3 Code usunęło ", ["count"], " ukryte znaki. Przeczytaj prompt przed wysłaniem."], "many": ["M3 Code usunęło ", ["count"], " ukrytych znaków. Przeczytaj prompt przed wysłaniem."], "one": ["M3 Code usunęło ", ["count"], " ukryty znak. Przeczytaj prompt przed wysłaniem."], "other": ["M3 Code usunęło ", ["count"], " ukrytych znaków. Przeczytaj prompt przed wysłaniem."] }]],
+  "4145de9e18522987": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["M3 Code usunęło ", ["count"], " ukryte znaki. Przeczytaj prompt przed wysłaniem."],
+        "many": ["M3 Code usunęło ", ["count"], " ukrytych znaków. Przeczytaj prompt przed wysłaniem."],
+        "one": ["M3 Code usunęło ", ["count"], " ukryty znak. Przeczytaj prompt przed wysłaniem."],
+        "other": ["M3 Code usunęło ", ["count"], " ukrytych znaków. Przeczytaj prompt przed wysłaniem."]
+      }
+    ]
+  ],
   "0dbc4480080a386e": "Otwórz w aplikacji",
   "60abb7032bfcfda5": "Otwórz w aplikacji komputerowej",
   "74da45ffb53c3ab1": "Ten prompt zawierał ukryte znaki, może być złośliwy",
