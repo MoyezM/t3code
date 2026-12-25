@@ -17,6 +17,12 @@ name: Fork desktop build
 # still runs when a Mac build is missing: it carries that dmg over from the
 # previous release, so the Windows and Linux links always update and the Mac
 # links never break. The run then shows failed even though it published.
+#
+# GitHub's Mac shortage can last days (Dec 24-25 2026: no Mac runner on any
+# run, macos-15, macos-15-intel, macos-26 and macos-latest alike; macos-13
+# and macos-14 are retired). So a schedule re-runs the build every 4 hours,
+# but only while the latest release says a dmg was carried over; otherwise
+# the gate job skips everything.
 
 on:
   push:
@@ -32,10 +38,14 @@ on:
       - "pnpm-lock.yaml"
       - ".github/workflows/fork-desktop-build.yml"
       - ".github/workflows/release-desktop.yml"
+  schedule:
+    - cron: "23 */4 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: fork-desktop-build-${{ github.ref }}
+  # Scheduled Mac catch-up runs get their own group so they never cancel a
+  # push build in progress (or get cancelled by one).
+  group: fork-desktop-build-${{ github.ref }}-${{ github.event_name == 'schedule' && 'schedule' || 'push' }}
   cancel-in-progress: true
 
 permissions:
@@ -45,9 +55,40 @@ permissions:
   contents: read
 
 jobs:
+  # On the schedule, build only while the latest release carries over a dmg
+  # from an older build. Pushes and manual runs always build.
+  gate:
+    name: Check for carried-over Mac builds
+    if: github.repository == 'MoyezM/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != schedule ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          body="$(gh release view --repo "$GITHUB_REPOSITORY" --json body --jq .body || true)"
+          if grep -q "carried over from the previous release" <<<"$body"; then
+            echo "Latest release carries over a Mac build; rebuilding."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Latest release has fresh Mac builds; nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
   bundle:
     name: Build JS bundle
-    if: github.repository == 'MoyezM/t3code'
+    needs: [gate]
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
