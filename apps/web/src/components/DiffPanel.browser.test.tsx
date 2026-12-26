@@ -517,10 +517,25 @@ async function renderLongFileDiff(context: ReturnType<typeof setup>, path: strin
         ?.shadowRoot?.querySelector<HTMLElement>(`[data-line="${line}"]`) ?? null,
     scroller: screen.container.querySelector<HTMLElement>(".diff-render-surface")!,
     copiedRows: async () => {
-      await userEvent.copy();
-      pasteTarget.focus();
-      await userEvent.paste();
-      return pasteTarget.value.trimEnd().split("\n");
+      // Fork: read what the diff's copy handler put on the event first. The system clipboard
+      // is shared with browser test files running in parallel (one copying "K7QF-2MXD" made
+      // this flaky on GitHub runners), so paste it back only when the handler wrote nothing.
+      let copied = "";
+      const capture = (event: ClipboardEvent) => {
+        copied = event.clipboardData?.getData("text/plain") ?? "";
+      };
+      window.addEventListener("copy", capture);
+      try {
+        await userEvent.copy();
+      } finally {
+        window.removeEventListener("copy", capture);
+      }
+      if (copied === "") {
+        pasteTarget.focus();
+        await userEvent.paste();
+        copied = pasteTarget.value;
+      }
+      return copied.trimEnd().split("\n");
     },
   };
 }

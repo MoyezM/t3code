@@ -399,8 +399,21 @@ jobs:
           if (version !== process.env.VERSION) {
             throw new Error(`${manifest} lists version ${version}, expected ${process.env.VERSION}`);
           }
+          // Keep only the file entry this release uploads: latest-linux.yml also lists the .deb,
+          // which the release does not carry (electron-updater picks the AppImage entry by extension).
+          const ext = path.extname(name).toLowerCase();
+          const lines = text.split("\n");
+          const kept = [];
+          let dropping = false;
+          for (const line of lines) {
+            const entry = /^\s*- url: *['"]?([^'"\s]+)/.exec(line);
+            if (entry) dropping = path.extname(entry[1]).toLowerCase() !== ext;
+            else if (!/^\s/.test(line)) dropping = false;
+            if (!dropping) kept.push(line);
+          }
+          text = kept.join("\n");
           const urls = text.match(/^\s*(?:- )?url: .+$/gm) ?? [];
-          if (urls.length !== 1) throw new Error(`${manifest}: expected one file, found ${urls.length}`);
+          if (urls.length !== 1) throw new Error(`${manifest}: expected one ${ext} file, found ${urls.length}`);
           text = text
             .replace(/^(\s*(?:- )?url:) .+$/gm, `$1 ${name}`)
             .replace(/^path: .+$/m, `path: ${name}`);
