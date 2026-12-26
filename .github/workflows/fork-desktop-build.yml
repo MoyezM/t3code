@@ -6,9 +6,17 @@ name: Fork desktop build
 # names so releases/latest/download/<name> stays a stable link.
 #
 # No upstream secrets, signing, notarization, relay tracing config or upstream
-# publish targets are used. Versions use the -preview.YYYYMMDD.N form, which
-# leaves the app with no auto-update feed, so it never updates itself to
-# upstream T3 Code.
+# publish targets are used.
+#
+# Auto-update: versions are plain semver <major>.<minor>.<1000 + run number>
+# (major.minor from apps/desktop/package.json), so every build sorts above the
+# one before it, and the app is built with a GitHub update feed pointing at
+# this repository (GITHUB_REPOSITORY). The release carries latest.yml
+# (Windows), latest-linux.yml (Linux) and the installer blockmap, rewritten to
+# the fixed asset names, so installed Windows and Linux AppImage builds update
+# themselves from the newest release here and never from upstream T3 Code.
+# Unsigned macOS builds ship no feed (Squirrel.Mac needs a Developer ID
+# signature), so the Mac updater stays off until the builds are signed.
 #
 # GitHub's hosted macOS pools sometimes have no free runner, and a job that
 # waits about 15 minutes ends "not acquired by Runner of type hosted". So each
@@ -111,14 +119,18 @@ jobs:
         with:
           install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
 
-      # Preview-form version: no update feed is baked into the app.
+      # Plain semver so the update feed applies: upstream's major.minor and a
+      # patch of 1000 + this workflow's run number, which only grows. It stays
+      # clear of the -preview/-nightly/-pr forms that switch the feed off, and
+      # each part stays under 65535 for the Windows file version.
       - id: version
         name: Resolve version
         shell: bash
         run: |
           set -euo pipefail
           base="$(node -p "require('./apps/desktop/package.json').version")"
-          echo "version=${base}-preview.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          IFS=. read -r major minor _ <<<"${base%%-*}"
+          echo "version=${major}.${minor}.$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
       # Public T3 Connect identifiers, as upstream's preview builds use.
       - id: public_config
@@ -169,7 +181,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -193,7 +205,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -219,7 +231,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -243,7 +255,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -265,7 +277,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -289,7 +301,7 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: preview
+      release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
@@ -344,7 +356,14 @@ jobs:
           pick() { # <dir> <glob> <name> [carry]
             shopt -s nullglob
             local files=(builds/$1/$2)
-            if (( ${#files[@]} > 0 )); then cp "${files[0]}" "assets/$3"; return; fi
+            if (( ${#files[@]} > 0 )); then
+              cp "${files[0]}" "assets/$3"
+              # The updater fetches <installer>.blockmap for differential downloads.
+              if [[ "$1" != desktop-mac-* && -f "${files[0]}.blockmap" ]]; then
+                cp "${files[0]}.blockmap" "assets/$3.blockmap"
+              fi
+              return
+            fi
             if [[ "${4:-}" == carry ]] && gh release download --repo "$GITHUB_REPOSITORY" --pattern "$3" --dir assets; then
               echo "::warning::No new $3 in this run; carried over from the previous release."
               echo "$3" >> carried.txt
@@ -357,6 +376,46 @@ jobs:
           pick desktop-win-x64 '*.exe' M3-Code-Windows-x64-Setup.exe
           pick desktop-linux-x64 '*.AppImage' M3-Code-Linux-x64.AppImage
           ls -la assets
+
+      # Update feeds for Windows and Linux, pointed at the fixed asset names.
+      # Fails the release if a manifest is missing, lists another version, or
+      # its sha512 does not match the installer it names.
+      - name: Write update feeds
+        shell: bash
+        env:
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          set -euo pipefail
+          feed() { # <manifest> <asset> <output>
+            node - "$1" "assets/$2" "assets/$3" <<'JS'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const path = require("node:path");
+          const [manifest, asset, output] = process.argv.slice(2);
+          if (!fs.existsSync(manifest)) throw new Error(`No update manifest at ${manifest}`);
+          const name = path.basename(asset);
+          let text = fs.readFileSync(manifest, "utf8");
+          const version = /^version: *['"]?([^'"\s]+)/m.exec(text)?.[1];
+          if (version !== process.env.VERSION) {
+            throw new Error(`${manifest} lists version ${version}, expected ${process.env.VERSION}`);
+          }
+          const urls = text.match(/^\s*(?:- )?url: .+$/gm) ?? [];
+          if (urls.length !== 1) throw new Error(`${manifest}: expected one file, found ${urls.length}`);
+          text = text
+            .replace(/^(\s*(?:- )?url:) .+$/gm, `$1 ${name}`)
+            .replace(/^path: .+$/m, `path: ${name}`);
+          const sha512 = crypto.createHash("sha512").update(fs.readFileSync(asset)).digest("base64");
+          const listed = [...text.matchAll(/^\s*sha512: *['"]?([^'"\s]+)/gm)].map((m) => m[1]);
+          if (listed.length === 0 || listed.some((value) => value !== sha512)) {
+            throw new Error(`${manifest}: sha512 does not match ${name}`);
+          }
+          fs.writeFileSync(output, text);
+          console.log(`${path.basename(output)} -> ${name} (${version})`);
+          JS
+          }
+          feed builds/desktop-win-x64/latest-win-x64.yml M3-Code-Windows-x64-Setup.exe latest.yml
+          feed builds/desktop-linux-x64/latest-linux.yml M3-Code-Linux-x64.AppImage latest-linux.yml
+          cat assets/latest.yml assets/latest-linux.yml
 
       - name: Create release
         shell: bash
@@ -382,6 +441,8 @@ jobs:
             } >> notes.md
           fi
           cat >> notes.md <<NOTES
+
+          Windows and Linux (AppImage) installs update themselves from the newest release here. macOS builds are unsigned, so they don't auto-update: download the new dmg to update.
 
           These builds are not signed. On macOS, right-click the app and choose Open (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code.app"\`). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES

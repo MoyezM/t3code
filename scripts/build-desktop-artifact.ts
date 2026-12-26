@@ -3010,7 +3010,17 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   buildConfig.publish = null;
   if (!isDesktopPreviewVersion(version)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
-    if (publishConfig) {
+    // M3 Code fork: Squirrel.Mac only installs updates signed with a Developer ID,
+    // so an unsigned fork macOS build ships no feed and its updater stays off
+    // ("no update feed is configured") instead of failing on every check.
+    const unsignedForkMac =
+      platform === "mac" &&
+      !signed &&
+      publishConfig !== undefined &&
+      publishConfig.owner !== "pingdotgg";
+    if (publishConfig && unsignedForkMac) {
+      buildConfig.publish = null;
+    } else if (publishConfig) {
       buildConfig.publish = [publishConfig];
     } else if (mockUpdates) {
       buildConfig.publish = [
