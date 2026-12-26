@@ -365,6 +365,29 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("ships no update feed in unsigned M3 Code fork macOS builds", () =>
+    Effect.gen(function* () {
+      const publishFor = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
+        createBuildConfig(platform, target, "0.1.1030", signed, false, undefined, undefined).pipe(
+          Effect.map((config) => config.publish),
+        );
+      const forkFeed = [
+        { provider: "github", owner: "MoyezM", repo: "t3code", releaseType: "release" },
+      ];
+
+      assert.isNull(yield* publishFor("mac", "dmg", false));
+      assert.deepStrictEqual(yield* publishFor("mac", "dmg", true), forkFeed);
+      assert.deepStrictEqual(yield* publishFor("win", "nsis", false), forkFeed);
+      assert.deepStrictEqual(yield* publishFor("linux", "AppImage", false), forkFeed);
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "MoyezM/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
   it.effect("packages every platform with Node inspector flags off and run-as-Node left on", () =>
     Effect.gen(function* () {
       const fuses = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
