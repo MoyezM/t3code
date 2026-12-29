@@ -14,17 +14,12 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Tracer from "effect/Tracer";
-import * as OtlpResource from "effect/observability/OtlpResource";
-import * as OtlpTracer from "effect/observability/OtlpTracer";
-import * as OtlpSerialization from "effect/observability/OtlpSerialization";
 
 import { makeAsyncRotatingFileSink } from "./logging.ts";
 import { keepRoutineSample, ROUTINE_ATTRIBUTE, SLOW_ROUTINE_SPAN_NANOS } from "./routineSpan.ts";
 
 export const OtlpProtocol = Schema.Literals(["http/json", "http/protobuf"]);
 export type OtlpProtocol = typeof OtlpProtocol.Type;
-export const layerOtlpSerialization = (protocol: OtlpProtocol) =>
-  protocol === "http/protobuf" ? OtlpSerialization.layerProtobuf : OtlpSerialization.layerJson;
 
 export interface SignalExport {
   readonly protocol: OtlpProtocol;
@@ -189,12 +184,6 @@ export interface LocalFileTracerOptions extends TraceSinkOptions {
   readonly delegate?: Tracer.Tracer;
   readonly sink?: TraceSink;
 }
-
-type OtlpSpan = OtlpTracer.ScopeSpan["spans"][number];
-type OtlpSpanEvent = OtlpSpan["events"][number];
-type OtlpSpanLink = OtlpSpan["links"][number];
-type OtlpSpanStatus = OtlpSpan["status"];
-type OtlpScope = OtlpTracer.ScopeSpan["scope"];
 
 interface SerializableSpan {
   readonly name: string;
@@ -612,19 +601,6 @@ export const withoutRoutineSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     return rest;
   });
 
-/** The local file tracer's routine sampling, for client spans that reach the trace file over OTLP. */
-export function isDroppableRoutineOtlpRecord(record: OtlpTraceRecord): boolean {
-  return (
-    record.attributes[ROUTINE_ATTRIBUTE] === true &&
-    // Effect's OTLP exporter sends success and interruption as Unset; interruption also sets this.
-    record.status?.code === "0" &&
-    record.attributes["effect.fiber.interrupted"] !== true &&
-    record.events.length === 0 &&
-    record.durationMs < Number(SLOW_ROUTINE_SPAN_NANOS) / 1_000_000 &&
-    !keepRoutineSample(record.spanId)
-  );
-}
-
 class LocalFileSpan implements Tracer.Span {
   readonly _tag = "Span";
   readonly name: string;
@@ -752,164 +728,6 @@ export const makeLocalFileTracer = Effect.fn("makeLocalFileTracer")(function* (
     ...(delegate.context ? { context: delegate.context } : {}),
   });
 });
-
-const SPAN_KIND_MAP: Record<number, OtlpTraceRecord["kind"]> = {
-  1: "internal",
-  2: "server",
-  3: "client",
-  4: "producer",
-  5: "consumer",
-};
-
-export function decodeOtlpTraceRecords(
-  payload: OtlpTracer.TraceData,
-): ReadonlyArray<OtlpTraceRecord> {
-  const records: Array<OtlpTraceRecord> = [];
-
-  // OTLP/JSON follows protobuf JSON, which omits unset and empty fields, so a
-  // valid batch can leave out any field read here.
-  for (const resourceSpan of payload.resourceSpans ?? []) {
-    const resourceAttributes = decodeAttributes(resourceSpan.resource?.attributes);
-
-    for (const scopeSpan of resourceSpan.scopeSpans ?? []) {
-      const scope: Partial<OtlpScope> = scopeSpan.scope ?? {};
-      for (const span of scopeSpan.spans ?? []) {
-        records.push(
-          otlpSpanToTraceRecord({
-            resourceAttributes,
-            scopeAttributes: decodeAttributes(
-              "attributes" in scope && Array.isArray(scope.attributes) ? scope.attributes : [],
-            ),
-            scopeName: scope.name,
-            scopeVersion: typeof scope.version === "string" ? scope.version : undefined,
-            span,
-          }),
-        );
-      }
-    }
-  }
-
-  return records;
-}
-
-function otlpSpanToTraceRecord(input: {
-  readonly resourceAttributes: Readonly<Record<string, unknown>>;
-  readonly scopeAttributes: Readonly<Record<string, unknown>>;
-  readonly scopeName: string | undefined;
-  readonly scopeVersion: string | undefined;
-  readonly span: OtlpSpan;
-}): OtlpTraceRecord {
-  return {
-    type: "otlp-span",
-    name: input.span.name,
-    traceId: input.span.traceId,
-    spanId: input.span.spanId,
-    ...(input.span.parentSpanId ? { parentSpanId: input.span.parentSpanId } : {}),
-    sampled: true,
-    kind: normalizeSpanKind(input.span.kind),
-    startTimeUnixNano: input.span.startTimeUnixNano,
-    endTimeUnixNano: input.span.endTimeUnixNano,
-    durationMs:
-      Number(parseBigInt(input.span.endTimeUnixNano) - parseBigInt(input.span.startTimeUnixNano)) /
-      1_000_000,
-    attributes: decodeAttributes(input.span.attributes),
-    resourceAttributes: input.resourceAttributes,
-    scope: {
-      ...(input.scopeName ? { name: input.scopeName } : {}),
-      ...(input.scopeVersion ? { version: input.scopeVersion } : {}),
-      attributes: input.scopeAttributes,
-    },
-    events: decodeEvents(input.span.events),
-    links: decodeLinks(input.span.links),
-    status: decodeStatus(input.span.status),
-  };
-}
-
-function decodeStatus(input: OtlpSpanStatus | undefined): OtlpTraceRecord["status"] {
-  const code = String(input?.code ?? 0);
-  const message = input?.message;
-
-  return {
-    code,
-    ...(message ? { message } : {}),
-  };
-}
-
-function decodeEvents(
-  input: ReadonlyArray<OtlpSpanEvent> | undefined,
-): ReadonlyArray<TraceRecordEvent> {
-  return (input ?? []).map((current) => ({
-    name: current.name,
-    timeUnixNano: current.timeUnixNano,
-    attributes: decodeAttributes(current.attributes),
-  }));
-}
-
-function decodeLinks(
-  input: ReadonlyArray<OtlpSpanLink> | undefined,
-): ReadonlyArray<TraceRecordLink> {
-  return (input ?? []).flatMap((current) => {
-    const traceId = current.traceId;
-    const spanId = current.spanId;
-    return {
-      traceId,
-      spanId,
-      attributes: decodeAttributes(current.attributes),
-    };
-  });
-}
-
-function decodeAttributes(
-  input: ReadonlyArray<OtlpResource.KeyValue> | undefined,
-): Readonly<Record<string, unknown>> {
-  const entries: Record<string, unknown> = {};
-
-  for (const attribute of input ?? []) {
-    entries[attribute.key] = decodeValue(attribute.value);
-  }
-
-  return truncateTraceAttributes(compactTraceAttributes(entries));
-}
-
-function decodeValue(input: OtlpResource.AnyValue | null | undefined): unknown {
-  if (input == null) {
-    return null;
-  }
-  if ("stringValue" in input) {
-    return input.stringValue;
-  }
-  if ("boolValue" in input) {
-    return input.boolValue;
-  }
-  if ("intValue" in input) {
-    return input.intValue;
-  }
-  if ("doubleValue" in input) {
-    return input.doubleValue;
-  }
-  if ("bytesValue" in input) {
-    return input.bytesValue;
-  }
-  if (input.arrayValue) {
-    return (input.arrayValue.values ?? []).map((entry) => decodeValue(entry));
-  }
-  if (input.kvlistValue) {
-    return decodeAttributes(input.kvlistValue.values);
-  }
-  return null;
-}
-
-function normalizeSpanKind(input: number): OtlpTraceRecord["kind"] {
-  return SPAN_KIND_MAP[input] || "internal";
-}
-
-function parseBigInt(input: string): bigint {
-  try {
-    return BigInt(input);
-  } catch {
-    return 0n;
-  }
-}
 
 export const OtlpHeadersFromString = Schema.String.pipe(
   Schema.decodeTo(

@@ -227,7 +227,6 @@ export const ResourceMonitorConfigureCommand = Schema.Struct({
   version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("configure"),
   rootPid: PositiveInt,
-  sampleIntervalMs: NonNegativeInt,
   externalProcesses: Schema.Array(ResourceMonitorExternalProcess),
 });
 export type ResourceMonitorConfigureCommand = typeof ResourceMonitorConfigureCommand.Type;
@@ -256,29 +255,6 @@ export const ResourceMonitorProcessTableCommand = Schema.Struct({
 });
 export type ResourceMonitorProcessTableCommand = typeof ResourceMonitorProcessTableCommand.Type;
 
-export const ResourceMonitorSetSampleIntervalCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
-  type: Schema.Literal("setSampleInterval"),
-  sampleIntervalMs: NonNegativeInt,
-});
-export type ResourceMonitorSetSampleIntervalCommand =
-  typeof ResourceMonitorSetSampleIntervalCommand.Type;
-
-export const ResourceMonitorSetStreamingCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
-  type: Schema.Literal("setStreaming"),
-  enabled: Schema.Boolean,
-});
-export type ResourceMonitorSetStreamingCommand = typeof ResourceMonitorSetStreamingCommand.Type;
-
-export const ResourceMonitorReadHistoryCommand = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
-  type: Schema.Literal("readHistory"),
-  requestId: TrimmedNonEmptyString,
-  windowMs: NonNegativeInt,
-});
-export type ResourceMonitorReadHistoryCommand = typeof ResourceMonitorReadHistoryCommand.Type;
-
 export const ResourceMonitorMemoryPressureCommand = Schema.Struct({
   version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("memoryPressure"),
@@ -295,11 +271,8 @@ export type ResourceMonitorShutdownCommand = typeof ResourceMonitorShutdownComma
 export const ResourceMonitorCommand = Schema.Union([
   ResourceMonitorConfigureCommand,
   ResourceMonitorSetExternalProcessesCommand,
-  ResourceMonitorSetSampleIntervalCommand,
-  ResourceMonitorSetStreamingCommand,
   ResourceMonitorSampleNowCommand,
   ResourceMonitorProcessTableCommand,
-  ResourceMonitorReadHistoryCommand,
   ResourceMonitorMemoryPressureCommand,
   ResourceMonitorShutdownCommand,
 ]);
@@ -349,15 +322,6 @@ export const ResourceMonitorProcessTableEvent = Schema.Struct({
 });
 export type ResourceMonitorProcessTableEvent = typeof ResourceMonitorProcessTableEvent.Type;
 
-export const ResourceMonitorHistoryChunkEvent = Schema.Struct({
-  version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
-  type: Schema.Literal("historyChunk"),
-  requestId: TrimmedNonEmptyString,
-  done: Schema.Boolean,
-  snapshots: Schema.Array(ResourceMonitorSnapshotEvent),
-});
-export type ResourceMonitorHistoryChunkEvent = typeof ResourceMonitorHistoryChunkEvent.Type;
-
 export const ResourceMonitorMemoryPressureEvent = Schema.Struct({
   version: Schema.Literal(RESOURCE_MONITOR_PROTOCOL_VERSION),
   type: Schema.Literal("memoryPressure"),
@@ -380,7 +344,6 @@ export const ResourceMonitorEvent = Schema.Union([
   ResourceMonitorHelloEvent,
   ResourceMonitorSnapshotEvent,
   ResourceMonitorProcessTableEvent,
-  ResourceMonitorHistoryChunkEvent,
   ResourceMonitorMemoryPressureEvent,
   ResourceMonitorErrorEvent,
 ]);
@@ -534,13 +497,6 @@ export const DesktopHostTelemetryMessage = Schema.Union([
 ]);
 export type DesktopHostTelemetryMessage = typeof DesktopHostTelemetryMessage.Type;
 
-export const DesktopTelemetrySetDiagnosticsDemand = Schema.Struct({
-  version: Schema.Literal(1),
-  type: Schema.Literal("setDiagnosticsDemand"),
-  enabled: Schema.Boolean,
-});
-export type DesktopTelemetrySetDiagnosticsDemand = typeof DesktopTelemetrySetDiagnosticsDemand.Type;
-
 export const DesktopTelemetrySetHostPowerIntervals = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("setHostPowerIntervals"),
@@ -592,7 +548,6 @@ export const DesktopTelemetryRevealItemInFolder = Schema.Struct({
 export const DesktopTelemetryControlMessage = Schema.Union([
   DesktopTelemetryServerReady,
   DesktopTelemetryRevealItemInFolder,
-  DesktopTelemetrySetDiagnosticsDemand,
   DesktopTelemetrySetHostPowerIntervals,
   DesktopTelemetryRequestDesktopUpdate,
   DesktopTelemetryCommitDesktopUpdate,
@@ -671,92 +626,12 @@ export const ResourceTelemetryHealth = Schema.Struct({
 });
 export type ResourceTelemetryHealth = typeof ResourceTelemetryHealth.Type;
 
-export const ResourceAttributionEntry = Schema.Struct({
-  component: TrimmedNonEmptyString,
-  operation: TrimmedNonEmptyString,
-  logicalReadBytes: NonNegativeInt,
-  logicalWriteBytes: NonNegativeInt,
-  count: NonNegativeInt,
-  durationMs: NonNegativeInt,
-});
-export type ResourceAttributionEntry = typeof ResourceAttributionEntry.Type;
-
-export const ResourceAttributionSnapshot = Schema.Struct({
-  readAt: Schema.DateTimeUtc,
-  entries: Schema.Array(ResourceAttributionEntry),
-});
-export type ResourceAttributionSnapshot = typeof ResourceAttributionSnapshot.Type;
-
 export const ResourceTelemetrySnapshot = Schema.Struct({
   readAt: Schema.DateTimeUtc,
-  sampleIntervalMs: NonNegativeInt,
   processes: Schema.Array(ResourceTelemetryProcess),
   groups: ResourceTelemetryGroups,
   power: HostPowerSnapshot,
   speedLimitPercent: Schema.Option(Schema.Number),
-  attribution: ResourceAttributionSnapshot,
   health: ResourceTelemetryHealth,
 });
 export type ResourceTelemetrySnapshot = typeof ResourceTelemetrySnapshot.Type;
-
-export const ResourceTelemetryHistoryInput = Schema.Struct({
-  windowMs: NonNegativeInt,
-  bucketMs: NonNegativeInt,
-  /** Epoch milliseconds cursor; when set inside the window, returns only buckets covering and after it. */
-  sinceTimestamp: Schema.optional(NonNegativeInt),
-});
-export type ResourceTelemetryHistoryInput = typeof ResourceTelemetryHistoryInput.Type;
-
-export const ResourceTelemetryHistoryBucket = Schema.Struct({
-  startedAt: Schema.DateTimeUtc,
-  endedAt: Schema.DateTimeUtc,
-  avgCpuPercent: Schema.Number,
-  maxCpuPercent: Schema.Number,
-  maxRssBytes: NonNegativeInt,
-  ioReadBytes: NonNegativeInt,
-  ioWriteBytes: NonNegativeInt,
-  maxProcessCount: NonNegativeInt,
-});
-export type ResourceTelemetryHistoryBucket = typeof ResourceTelemetryHistoryBucket.Type;
-
-export const ResourceTelemetryProcessSummary = Schema.Struct({
-  identity: ResourceTelemetryProcessIdentity,
-  ppid: NonNegativeInt,
-  depth: NonNegativeInt,
-  name: Schema.String,
-  command: Schema.String,
-  category: ResourceTelemetryProcessCategory,
-  firstSeenAt: Schema.DateTimeUtc,
-  lastSeenAt: Schema.DateTimeUtc,
-  currentCpuPercent: Schema.Number,
-  avgCpuPercent: Schema.Number,
-  maxCpuPercent: Schema.Number,
-  cpuTimeMs: NonNegativeInt,
-  currentRssBytes: NonNegativeInt,
-  peakRssBytes: NonNegativeInt,
-  ioReadBytes: NonNegativeInt,
-  ioWriteBytes: NonNegativeInt,
-  ioSemantics: ResourceTelemetryIoSemantics,
-  sampleCount: NonNegativeInt,
-});
-export type ResourceTelemetryProcessSummary = typeof ResourceTelemetryProcessSummary.Type;
-
-export const ResourceTelemetryHistory = Schema.Struct({
-  readAt: Schema.DateTimeUtc,
-  windowMs: NonNegativeInt,
-  bucketMs: NonNegativeInt,
-  sampleIntervalMs: NonNegativeInt,
-  retainedSampleCount: NonNegativeInt,
-  buckets: Schema.Array(ResourceTelemetryHistoryBucket),
-  topProcesses: Schema.Array(ResourceTelemetryProcessSummary),
-  health: ResourceTelemetryHealth,
-  /** True when `buckets` contains only the recomputed leading boundary and incremental tail for `sinceTimestamp`. */
-  incremental: Schema.optional(Schema.Boolean),
-});
-export type ResourceTelemetryHistory = typeof ResourceTelemetryHistory.Type;
-
-export const ResourceTelemetryRetryResult = Schema.Struct({
-  accepted: Schema.Boolean,
-  snapshot: ResourceTelemetrySnapshot,
-});
-export type ResourceTelemetryRetryResult = typeof ResourceTelemetryRetryResult.Type;

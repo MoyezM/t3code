@@ -56,7 +56,6 @@ function runRemoteUpdatesTest(
         changes: Stream.empty,
         encoded: Stream.empty,
         handleControlForSource: () => Effect.void,
-        removeControlSource: () => Effect.void,
         publishUpdateReport: (report) =>
           Effect.sync(() => {
             reports.push(report);

@@ -188,7 +188,6 @@ function layerPool(
           changes: Stream.empty,
           encoded: Stream.empty,
           handleControlForSource: () => Effect.void,
-          removeControlSource: () => Effect.void,
           publishUpdateReport: () => Effect.void,
           updateRequests: Stream.empty,
           updateCommits: Stream.empty,

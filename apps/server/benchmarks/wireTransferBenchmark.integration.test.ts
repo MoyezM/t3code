@@ -56,10 +56,6 @@ import {
 import type { ProjectEntry } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestDiffResult, type PullRequestDiffInput } from "@t3tools/contracts/pullRequest";
-import type {
-  ResourceMonitorProcessSample,
-  ResourceMonitorSnapshotEvent,
-} from "@t3tools/contracts/resourceTelemetry";
 import type { ReviewDiffPreviewResult } from "@t3tools/contracts/review";
 import { WS_METHODS, type WsSubscribeServerConfigRpc } from "@t3tools/contracts/rpc";
 import {
@@ -78,7 +74,6 @@ import {
 } from "@t3tools/shared/keybindings";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -752,66 +747,6 @@ const VCS_REMOTE_STATUS: VcsStatusRemoteResult = {
   },
 };
 
-function makeResourceTelemetrySnapshots(
-  nowMs: number,
-): ReadonlyArray<ResourceMonitorSnapshotEvent> {
-  // Fixed 6-digit PIDs anchored via externalProcesses keep decoded bytes identical across runs.
-  const rootPid = 420_000;
-  const sampleCount = 60;
-  return Array.from({ length: sampleCount }, (_, sampleIndex) => {
-    const sampledAtUnixMs = nowMs - (sampleCount - sampleIndex) * 5_000;
-    const processes: ResourceMonitorProcessSample[] = [
-      {
-        pid: rootPid,
-        ppid: 1,
-        startTimeMs: 100,
-        runTimeMs: (sampleIndex + 1) * 5_000,
-        name: "node",
-        command: "node apps/server/dist/bin.mjs",
-        status: "Running",
-        cpuPercent: 4.5 + (sampleIndex % 5),
-        cpuTimeMs: (sampleIndex + 1) * 120,
-        residentBytes: 180 * 1024 * 1024 + sampleIndex * 4096,
-        virtualBytes: 512 * 1024 * 1024,
-        ioReadBytes: (sampleIndex + 1) * 4096,
-        ioWriteBytes: (sampleIndex + 1) * 8192,
-        ioSemantics: "storage",
-      },
-      ...Array.from({ length: 14 }, (_, workerIndex): ResourceMonitorProcessSample => ({
-        pid: rootPid + 10 + workerIndex,
-        ppid: rootPid,
-        startTimeMs: 200 + workerIndex * 10,
-        runTimeMs: (sampleIndex + 1) * 5_000,
-        name: workerIndex % 2 === 0 ? "claude" : "codex",
-        command:
-          workerIndex % 2 === 0
-            ? `claude --session bench-${workerIndex} --workspace ${BENCH_WORKSPACE_ROOT}`
-            : `codex app-server --thread bench-${workerIndex}`,
-        status: "Running",
-        cpuPercent: 1.2 + ((sampleIndex + workerIndex) % 7),
-        cpuTimeMs: (sampleIndex + 1) * (40 + workerIndex * 5),
-        residentBytes: (48 + workerIndex * 6) * 1024 * 1024,
-        virtualBytes: (160 + workerIndex * 12) * 1024 * 1024,
-        ioReadBytes: (sampleIndex + 1) * (2048 + workerIndex * 256),
-        ioWriteBytes: (sampleIndex + 1) * (1024 + workerIndex * 128),
-        ioSemantics: "storage",
-      })),
-    ];
-    return {
-      version: 3,
-      type: "snapshot",
-      sequence: sampleIndex + 1,
-      sampledAtUnixMs,
-      collectionDurationMicros: 420,
-      scannedProcessCount: 120,
-      retainedProcessCount: processes.length,
-      inaccessibleProcessCount: 0,
-      externalProcesses: [{ pid: rootPid, startTimeMs: 100 }],
-      processes,
-    };
-  });
-}
-
 const SseBenchmarkEventSchema = Schema.Struct({
   sequence: Schema.Int,
   type: Schema.String,
@@ -931,16 +866,6 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Effect.provide(ProcessRunner.layer),
       );
 
-      const telemetryNowMs = DateTime.toEpochMillis(FIXED_TIME);
-      const telemetrySnapshots = makeResourceTelemetrySnapshots(telemetryNowMs);
-      const realClock = yield* Clock.Clock;
-      const fixedTelemetryClock: Clock.Clock = {
-        ...realClock,
-        currentTimeMillis: Effect.succeed(telemetryNowMs),
-        currentTimeMillisUnsafe: () => telemetryNowMs,
-        currentTimeNanos: Effect.succeed(BigInt(telemetryNowMs) * 1_000_000n),
-        currentTimeNanosUnsafe: () => BigInt(telemetryNowMs) * 1_000_000n,
-      };
       const prDiffFixture = {
         patch: makeUnifiedPrDiff(15),
         truncated: false,
@@ -961,8 +886,6 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         getCurrentVcsLocalStatus: () => currentVcsLocalStatus,
         getVcsRefStamp: () => vcsRefStamp,
         vcsRemoteStatus: VCS_REMOTE_STATUS,
-        telemetrySnapshots,
-        fixedTelemetryClock,
         prDiffFixture,
         reviewDiffFixture,
         workspaceEntriesFixture: WORKSPACE_ENTRIES_FIXTURE,
@@ -2337,29 +2260,6 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
           measurement: sseHttp,
         }),
       );
-
-      // ── Bucket 6: Telemetry & Diagnostics ─────────────────────────────────────────────────
-      const wsTelemetry = yield* openWs();
-      const poll1 = yield* wsTelemetry.client[WS_METHODS.serverGetResourceTelemetryHistory]({
-        windowMs: 300_000,
-        bucketMs: 5_000,
-      }).pipe(Effect.orDie);
-      assert.isAbove(poll1.buckets.length, 0);
-      const poll2 = yield* wsTelemetry.client[WS_METHODS.serverGetResourceTelemetryHistory]({
-        windowMs: 300_000,
-        bucketMs: 5_000,
-      }).pipe(Effect.orDie);
-      assert.equal(poll2.buckets.length, poll1.buckets.length);
-      yield* wsTelemetry.recorder.awaitFlushed;
-      scenarios.push(
-        wsScenarioInput({
-          bucket: "telemetry-diagnostics",
-          id: "telemetry-history-poll",
-          label: "WS resourceTelemetryHistory 2x poll",
-          totals: wsTelemetry.recorder.totals(),
-        }),
-      );
-      yield* wsTelemetry.close;
 
       return { mode, scenarios } satisfies WireModeRun;
     }),

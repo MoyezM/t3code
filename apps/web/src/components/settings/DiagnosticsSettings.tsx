@@ -8,11 +8,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthEnvironmentMaintainScope,
 } from "@t3tools/contracts/auth";
-import type {
-  ServerProcessDiagnosticsEntry,
-  ServerProcessResourceHistorySummary,
-  ServerProcessSignal,
-} from "@t3tools/contracts/server";
+import type { ServerProcessDiagnosticsEntry, ServerProcessSignal } from "@t3tools/contracts/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
@@ -44,19 +40,10 @@ import { serverEnvironment } from "../../state/server";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
-import {
-  formatDiagnosticsDuration,
-  formatProcessName,
-  formatShortProcessName,
-} from "./DiagnosticsSettings.logic";
+import { formatDiagnosticsDuration, formatProcessName } from "./DiagnosticsSettings.logic";
 import { ExpandableText } from "./ExpandableText";
-import {
-  formatCpuPercent,
-  formatCpuTime,
-  formatHistoryWindowLabel,
-} from "./ResourceTelemetryDiagnostics.logic";
+import { formatCpuPercent } from "./ResourceTelemetryDiagnostics.logic";
 import { SettingsLoadingNotice, SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -443,246 +430,6 @@ function ProcessDiagnosticsTable({
   );
 }
 
-const RESOURCE_HISTORY_WINDOWS = [
-  { windowMs: 5 * 60_000, bucketMs: 30_000 },
-  { windowMs: 15 * 60_000, bucketMs: 60_000 },
-  { windowMs: 30 * 60_000, bucketMs: 2 * 60_000 },
-  { windowMs: 60 * 60_000, bucketMs: 5 * 60_000 },
-] as const;
-
-function ResourceHistoryProcessNameCell({
-  process,
-  visualDepth,
-}: {
-  process: ServerProcessResourceHistorySummary;
-  visualDepth: number;
-}) {
-  const gt = useGT();
-  const name = formatShortProcessName(process);
-
-  return (
-    <div
-      className="grid min-w-0 grid-cols-[1.25rem_0.375rem_minmax(0,1fr)] items-center gap-2"
-      style={{ paddingLeft: `${Math.min(visualDepth, 6) * 10}px` }}
-      aria-label={
-        process.isServerRoot ? gt`Root process ${{ name }}` : gt`Child process ${{ name }}`
-      }
-    >
-      <span className="size-5 shrink-0" aria-hidden="true" />
-      <span
-        className={cn(
-          "size-1.5 shrink-0 rounded-full",
-          process.isServerRoot ? "bg-warning/90" : "bg-success/80",
-        )}
-      />
-      <SharedTooltipTrigger
-        render={
-          <span dir="ltr" className="min-w-0 truncate font-medium text-foreground">
-            {name}
-          </span>
-        }
-        label={process.command}
-        variant="code"
-      />
-    </div>
-  );
-}
-
-function ProcessResourceHistoryChart({
-  buckets,
-}: {
-  buckets: ReadonlyArray<{
-    readonly startedAt: DateTime.Utc;
-    readonly avgCpuPercent: number;
-    readonly maxCpuPercent: number;
-  }>;
-}) {
-  const gt = useGT();
-  const maxCpuPercent = Math.max(1, ...buckets.map((bucket) => bucket.maxCpuPercent));
-
-  return (
-    <div className="border-t border-border/60 px-4 py-3 sm:px-5">
-      <div className="flex h-28 items-end gap-1 overflow-hidden rounded-sm bg-muted/10 p-2">
-        {buckets.map((bucket) => {
-          const peakHeight = Math.max(2, (bucket.maxCpuPercent / maxCpuPercent) * 100);
-          const averageHeight = Math.max(2, (bucket.avgCpuPercent / maxCpuPercent) * 100);
-          return (
-            <SharedTooltipTrigger
-              key={DateTime.formatIso(bucket.startedAt)}
-              render={
-                <div className="flex h-full min-w-1 flex-1 items-end">
-                  <div className="relative h-full w-full">
-                    <span className="sr-only">
-                      {gt`Average CPU ${{ average: formatCpuPercent(bucket.avgCpuPercent) }}%, peak CPU ${{ peak: formatCpuPercent(bucket.maxCpuPercent) }}%`}
-                    </span>
-                    <div
-                      className="absolute inset-x-0 bottom-0 rounded-t-sm bg-foreground/15 transition-colors"
-                      style={{ height: `${peakHeight}%` }}
-                    />
-                    <div
-                      className="absolute inset-x-0 bottom-0 rounded-t-sm bg-foreground/60 transition-colors"
-                      style={{ height: `${averageHeight}%` }}
-                    />
-                  </div>
-                </div>
-              }
-              label={gt`Avg ${{ average: formatCpuPercent(bucket.avgCpuPercent) }}%, peak ${{ peak: formatCpuPercent(bucket.maxCpuPercent) }}%`}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ResourceHistoryWindowSelector({
-  selectedWindowMs,
-  onSelect,
-}: {
-  selectedWindowMs: number;
-  onSelect: (windowMs: number) => void;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  return (
-    <ToggleGroup
-      aria-label={gt`Process history period`}
-      variant="segmented"
-      value={[String(selectedWindowMs)]}
-      onValueChange={(next) => {
-        const selected = RESOURCE_HISTORY_WINDOWS.find(
-          (option) => String(option.windowMs) === next[0],
-        );
-        if (selected) onSelect(selected.windowMs);
-      }}
-    >
-      {RESOURCE_HISTORY_WINDOWS.map((option) => (
-        <Toggle key={option.windowMs} value={String(option.windowMs)}>
-          {formatHistoryWindowLabel(option.windowMs, messages)}
-        </Toggle>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-function ProcessResourceHistoryTable({
-  processes,
-  emptyLabel,
-}: {
-  processes: ReadonlyArray<ServerProcessResourceHistorySummary>;
-  emptyLabel: string;
-}) {
-  const m = useMessages();
-  const shallowestChildDepth = processes.reduce<number | null>((minDepth, process) => {
-    if (process.isServerRoot) return minDepth;
-    return minDepth === null ? process.depth : Math.min(minDepth, process.depth);
-  }, null);
-
-  return (
-    <div className="border-t border-border/60">
-      <ScrollArea
-        chainVerticalScroll
-        scrollFade
-        hideScrollbars
-        className="max-h-[min(64vh,44rem)] w-full max-w-full"
-      >
-        <table className="w-full min-w-[980px] table-fixed text-left text-xs">
-          <colgroup>
-            <col className="w-[24%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[10%]" />
-            <col className="w-[16%]" />
-            <col className="w-[10%]" />
-          </colgroup>
-          <thead className="sticky top-0 z-10 border-b border-border/60 bg-card text-2xs uppercase tracking-widest text-muted-foreground/70">
-            <tr>
-              <th className="px-4 py-2 font-semibold sm:pl-5">
-                <T>Process</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold">
-                <T>CPU Time</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold">
-                <T>Current</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold">
-                <T>Average</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold">
-                <T>Peak</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold">
-                <T>Max Mem</T>
-              </th>
-              <th className="px-3 py-2 font-semibold">
-                <T>Command</T>
-              </th>
-              <th className="px-3 py-2 text-right font-semibold sm:pr-5">
-                <T>PID</T>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/50">
-            {processes.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-4 text-xs text-muted-foreground sm:px-5">
-                  {emptyLabel}
-                </td>
-              </tr>
-            ) : null}
-            {processes.map((process) => (
-              <tr key={process.processKey} className="hover:bg-muted/20">
-                <td className="px-4 py-2 align-middle sm:pl-5">
-                  <ResourceHistoryProcessNameCell
-                    process={process}
-                    visualDepth={
-                      process.isServerRoot || shallowestChildDepth === null
-                        ? 0
-                        : Math.max(1, process.depth - shallowestChildDepth + 1)
-                    }
-                  />
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {formatCpuTime(process.cpuSecondsApprox, m)}
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {formatCpuPercent(process.currentCpuPercent)}%
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {formatCpuPercent(process.avgCpuPercent)}%
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {formatCpuPercent(process.maxCpuPercent)}%
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {formatBytes(process.maxRssBytes)}
-                </td>
-                <td className="px-3 py-2 align-middle text-muted-foreground">
-                  <SharedTooltipTrigger
-                    render={
-                      <span dir="ltr" className="block truncate">
-                        {process.command}
-                      </span>
-                    }
-                    label={process.command}
-                    variant="code"
-                  />
-                </td>
-                <td className="px-3 py-2 text-right align-middle font-mono tabular-nums text-muted-foreground sm:pr-5">
-                  {process.pid}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollArea>
-    </div>
-  );
-}
-
 function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null }) {
   const gt = useGT();
   const relative = useRelativeTimeState(checkedAt ? DateTime.formatIso(checkedAt) : null);
@@ -780,10 +527,6 @@ function DiagnosticsSettingsBody() {
     reportFailure: false,
   });
   const openInEditor = useOpenInPreferredEditor(environmentId, availableEditors ?? []);
-  const [resourceWindowMs, setResourceWindowMs] = useState(15 * 60_000);
-  const selectedResourceWindow =
-    RESOURCE_HISTORY_WINDOWS.find((option) => option.windowMs === resourceWindowMs) ??
-    RESOURCE_HISTORY_WINDOWS[1];
   const { data, error, isPending, refresh } = useEnvironmentQuery(
     environmentId === null || !canReadDiagnostics
       ? null
@@ -799,23 +542,6 @@ function DiagnosticsSettingsBody() {
     environmentId === null || !canReadDiagnostics
       ? null
       : serverEnvironment.processDiagnostics({ environmentId, input: {} }),
-    m,
-  );
-  const {
-    data: resourceData,
-    error: resourceError,
-    isPending: isResourcePending,
-    refresh: refreshResources,
-  } = useEnvironmentQuery(
-    environmentId === null || !canReadDiagnostics
-      ? null
-      : serverEnvironment.processResourceHistory({
-          environmentId,
-          input: {
-            windowMs: selectedResourceWindow.windowMs,
-            bucketMs: selectedResourceWindow.bucketMs,
-          },
-        }),
     m,
   );
   const [isOpeningLogsDirectory, setIsOpeningLogsDirectory] = useState(false);
@@ -852,7 +578,6 @@ function DiagnosticsSettingsBody() {
 
   const isInitialLoading = isPending && data === null;
   const isProcessInitialLoading = isProcessPending && processData === null;
-  const isResourceInitialLoading = isResourcePending && resourceData === null;
   const signalProcess = async (pid: number, signal: ServerProcessSignal) => {
     const targetEnvironmentId = environmentId;
     const process = processData?.processes.find((entry) => entry.pid === pid);
@@ -942,7 +667,6 @@ function DiagnosticsSettingsBody() {
   };
 
   const processDiagnosticsError = processData ? Option.getOrNull(processData.error) : null;
-  const processResourceError = resourceData ? Option.getOrNull(resourceData.error) : null;
   const traceDiagnosticsError = data ? Option.getOrNull(data.error) : null;
   const traceDiagnosticsPartialFailure = data
     ? Option.getOrElse(data.partialFailure, () => false)
@@ -1030,76 +754,6 @@ function DiagnosticsSettingsBody() {
             isProcessInitialLoading
               ? gt`Loading live processes...`
               : gt`No live descendant processes found.`
-          }
-        />
-      </SettingsSection>
-
-      <SettingsSection
-        title={gt`Resource History`}
-        headerAction={
-          <div className="flex items-center gap-1.5">
-            <ResourceHistoryWindowSelector
-              selectedWindowMs={resourceWindowMs}
-              onSelect={setResourceWindowMs}
-            />
-            <DiagnosticsLastChecked checkedAt={resourceData?.readAt ?? null} />
-            <DiagnosticsRefreshButton
-              isPending={isResourcePending}
-              label={gt`Refresh resource history`}
-              onClick={refreshResources}
-            />
-          </div>
-        }
-      >
-        <StatsGrid>
-          <StatBlock
-            label={gt`CPU Time`}
-            value={resourceData ? formatCpuTime(resourceData.totalCpuSecondsApprox, m) : "..."}
-            tooltip={gt`Approximate active CPU time for the T3 server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.`}
-          />
-          <StatBlock
-            label={gt`Samples`}
-            value={resourceData ? countFormat.format(resourceData.retainedSampleCount) : "..."}
-            tooltip={gt`In-memory process samples retained by the server. The server samples only while diagnostics is open, and this resets when the server restarts.`}
-          />
-          <StatBlock
-            label={gt`Interval`}
-            value={
-              resourceData
-                ? resourceData.sampleIntervalMs === 0
-                  ? gt`On demand`
-                  : formatDiagnosticsDuration(resourceData.sampleIntervalMs)
-                : "..."
-            }
-          />
-          <StatBlock
-            label={gt`Processes`}
-            value={resourceData ? countFormat.format(resourceData.topProcesses.length) : "..."}
-          />
-        </StatsGrid>
-        {processResourceError || resourceError ? (
-          <div className="space-y-2 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground sm:px-5">
-            {processResourceError ? (
-              <div className="flex items-start gap-2 text-destructive">
-                <AlertTriangleIcon className="size-3.5 h-lh shrink-0" />
-                <span>{processResourceError.message}</span>
-              </div>
-            ) : null}
-            {resourceError ? (
-              <div className="flex items-start gap-2 text-destructive">
-                <AlertTriangleIcon className="size-3.5 h-lh shrink-0" />
-                <span>{resourceError}</span>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        <ProcessResourceHistoryChart buckets={resourceData?.buckets ?? []} />
-        <ProcessResourceHistoryTable
-          processes={resourceData?.topProcesses ?? []}
-          emptyLabel={
-            isResourceInitialLoading
-              ? gt`Collecting process resource samples...`
-              : gt`No process resource samples found for this window.`
           }
         />
       </SettingsSection>

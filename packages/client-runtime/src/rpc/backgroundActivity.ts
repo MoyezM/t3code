@@ -111,9 +111,6 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
 function scopeForSubscription(
   observation: EnvironmentRpcSubscriptionObservation,
 ): BackgroundScope | null {
-  if (observation.method === WS_METHODS.subscribeResourceTelemetry) {
-    return { type: "diagnostics" };
-  }
   if (observation.method !== WS_METHODS.subscribeVcsStatus) return null;
   const input = observation.input as { readonly cwd?: unknown; readonly includeRemote?: unknown };
   if (input.includeRemote === false) return null;

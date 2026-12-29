@@ -119,21 +119,15 @@ const printedLines = Effect.map(TestConsole.logLines, (lines) =>
 );
 
 describe("ServerLoggerLive", () => {
-  it.effect("exports logged request failures without their connection tickets", () =>
+  it.effect("sends no log records, even when a collector URL is configured", () =>
     Effect.gen(function* () {
-      const { bodies } = yield* logInSpanThrough(
+      const { bodies, spans } = yield* logInSpanThrough(
         { otlpLogsUrl: "https://collector.example.com/v1/logs" },
-        Effect.logError(
-          Cause.die(
-            new Error("RequestParseError (GET /ws?wsTicket=ticket-secret&dpop=proof-secret)"),
-          ),
-        ),
+        Effect.logInfo("stays local"),
       );
 
-      const body = bodies.join("\n");
-      assert.include(body, "wsTicket=<redacted>&dpop=<redacted>");
-      assert.notInclude(body, "ticket-secret");
-      assert.notInclude(body, "proof-secret");
+      assert.deepStrictEqual(bodies, []);
+      assert.isTrue(spans.some((span) => span.events.some(([name]) => name === "stays local")));
     }),
   );
 
@@ -144,16 +138,15 @@ describe("ServerLoggerLive", () => {
       Effect.andThen(logBrowserAutoOpenUnavailable),
     );
 
-    it.effect("prints the full URL but keeps its token out of exported log records", () =>
+    it.effect("prints the full URL but keeps its token out of traces", () =>
       Effect.gen(function* () {
-        const { bodies } = yield* logInSpanThrough(
-          { otlpLogsUrl: "https://collector.example.com/v1/logs" },
-          announce,
-        );
+        const { spans } = yield* logInSpanThrough({}, announce);
 
-        const body = bodies.join("\n");
-        assert.include(body, "Authentication required");
-        assert.notInclude(body, pairingToken);
+        const recorded = JSON.stringify(
+          spans.flatMap((span) => span.events.map(([name, , attributes]) => [name, attributes])),
+        );
+        assert.include(recorded, "Authentication required");
+        assert.notInclude(recorded, pairingToken);
         const printed = yield* printedLines;
         assert.isTrue(printed.some((line) => line.trim() === `pairingUrl: ${pairingUrl}`));
       }).pipe(Effect.provide(TestConsole.layer)),

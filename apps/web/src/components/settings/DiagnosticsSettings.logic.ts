@@ -1,4 +1,3 @@
-import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { formatFixed } from "../../lib/formatBytes";
 
 export function formatDiagnosticsDuration(value: number): string {
@@ -22,12 +21,4 @@ export function formatProcessName({
   const normalized = firstToken.replace(/^['"]|['"]$/g, "");
   const segments = normalized.split(/[\\/]/).filter(Boolean);
   return segments.at(-1) ?? normalized;
-}
-
-export function formatShortProcessName(process: {
-  readonly command: string;
-  readonly name?: string;
-}): string {
-  const name = formatProcessName(process);
-  return name.length <= 42 ? name : `${graphemePrefix(name, 39)}...`;
 }
