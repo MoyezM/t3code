@@ -13,6 +13,7 @@ export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITOR
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
+// M3 Code's releases carry the archives fork-desktop-build.yml adds, so a key here can have none.
 // Keep archive keys aligned with the Linux matrix, Windows ARM64 build, and cli_archive rows in release.yml,
 // and with the SSH runner's host check in packages/ssh/src/tunnel.ts.
 // Node single-executables do not support darwin-x64 and segfault at startup.
@@ -49,11 +50,14 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
 
 const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
 
-export function cliReleaseDownloadBaseUrl(
-  version: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
-): string {
-  return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
+/** The release's folder under `baseUrl`: M3 Code's tag on GitHub, `v<version>` on a mirror. */
+function cliReleaseFolder(version: string, baseUrl: string | undefined): string {
+  return `${baseUrl?.trim() ? "v" : M3_CODE_DESKTOP_TAG_PREFIX}${version}`;
+}
+
+export function cliReleaseDownloadBaseUrl(version: string, baseUrl?: string): string {
+  const base = (baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "");
+  return `${base}/${cliReleaseFolder(version, baseUrl)}`;
 }
 
 /** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
@@ -63,13 +67,13 @@ export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<stri
   return url.toString();
 }
 
-/** A file of release `version`, from `baseUrl` laid out as GitHub's release downloads. */
-export function cliReleaseAssetUrl(
-  version: string,
-  fileName: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
-): string {
-  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, `v${version}`, fileName);
+/** A file of release `version`, from M3 Code's GitHub releases or a mirror at `baseUrl`. */
+export function cliReleaseAssetUrl(version: string, fileName: string, baseUrl?: string): string {
+  return releaseAssetUrl(
+    baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL,
+    cliReleaseFolder(version, baseUrl),
+    fileName,
+  );
 }
 
 export function parseChecksums(text: string): ReadonlyMap<string, string> {
@@ -150,20 +154,37 @@ const RELEASE_TAG = new RegExp(
   `^(?:v|${M3_CODE_DESKTOP_TAG_PREFIX})(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)$`,
 );
 
-/** Draft assets are not publicly downloadable; include them only when authenticated. */
+/** The version a release tag names; undefined for M3 Code's phone and weekly releases. */
+export function cliReleaseTagVersion(tag: string): string | undefined {
+  return RELEASE_TAG.exec(tag)?.[1];
+}
+
+/**
+ * Draft assets are not publicly downloadable; include them only when authenticated. With
+ * `platformKey`, releases that list their files but have no archive for it are skipped: M3 Code's
+ * older releases have none, and a release can go out without one platform's.
+ */
 export function newestCliReleaseVersion(
   releases: ReadonlyArray<{
     readonly tag_name: string;
     readonly draft?: boolean | undefined;
+    readonly assets?: ReadonlyArray<{ readonly name: string }> | undefined;
   }>,
   channel: CliReleaseChannel,
-  options?: { readonly includeDrafts?: boolean },
+  options?: {
+    readonly includeDrafts?: boolean;
+    readonly platformKey?: CliArchivePlatformKey | undefined;
+  },
 ): string | undefined {
   for (const release of releases) {
     if (release.draft && options?.includeDrafts !== true) continue;
-    const version = RELEASE_TAG.exec(release.tag_name)?.[1];
-    if (version === undefined) continue;
-    if (cliReleaseChannelOf(version) === channel) return version;
+    const version = cliReleaseTagVersion(release.tag_name);
+    if (version === undefined || cliReleaseChannelOf(version) !== channel) continue;
+    if (options?.platformKey !== undefined && release.assets !== undefined) {
+      const archive = cliArchiveFileName(version, options.platformKey);
+      if (!release.assets.some((asset) => asset.name === archive)) continue;
+    }
+    return version;
   }
   return undefined;
 }

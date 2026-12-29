@@ -4,8 +4,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.sh | sh
 #
-# M3 Code has no CLI archives in its releases yet, so without T3CODE_RELEASE_BASE_URL this
-# stops and points to the desktop app. It never installs upstream's T3 Code.
+# Linux x64 archives are in every M3 Code release. Linux arm64 and Apple silicon ones can be
+# missing; then this stops and points to the desktop app. It never installs upstream's T3 Code.
 #
 # Environment:
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -13,7 +13,7 @@
 #   T3CODE_VERSION           exact version to install (overrides T3CODE_CHANNEL)
 #   T3CODE_HOME              T3 home directory (default: ~/.t3)
 #   T3CODE_INSTALL_BIN_DIR   where the `t3` command goes (default: ~/.local/bin)
-#   T3CODE_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
+#   T3CODE_RELEASE_BASE_URL  mirror with a v<version> folder per release (default: GitHub)
 #
 # The archive is unpacked into $T3CODE_HOME/runtime/versions/<version>, the
 # same layout `t3 service install` uses, so the service reuses this download
@@ -21,7 +21,9 @@
 set -eu
 
 repo="MoyezM/t3code"
-base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
+# Before the version: M3 Code's own tag prefix, or a mirror's v<version> folders.
+release_prefix="${T3CODE_RELEASE_BASE_URL:+${T3CODE_RELEASE_BASE_URL}/v}"
+release_prefix="${release_prefix:-https://github.com/${repo}/releases/download/m3code-desktop-v}"
 t3_home="${T3CODE_HOME:-$HOME/.t3}"
 # A quoted value or a service file leaves `~` for us to expand, as the server does.
 case "$t3_home" in "~" | "~/"*) t3_home="$HOME${t3_home#"~"}" ;; esac
@@ -191,19 +193,19 @@ channel="${T3CODE_CHANNEL:-stable}"
 version="${T3CODE_VERSION:-}"
 if [ -z "$version" ]; then
   case "$channel" in
-    stable) tag_pattern='v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)' ;;
-    nightly | preview) tag_pattern="v\([0-9][^\"]*-${channel}\.[0-9]*\.[0-9]*\)" ;;
+    stable) tag_pattern='\(m3code-desktop-\)\{0,1\}v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)' ;;
+    nightly | preview) tag_pattern="\(m3code-desktop-\)\{0,1\}v\([0-9][^\"]*-${channel}\.[0-9]*\.[0-9]*\)" ;;
     *) fail "T3CODE_CHANNEL must be stable, nightly, or preview" ;;
   esac
   # GitHub can return an entire release page on one line. Match fields in API order.
   first_release_version() {
     LC_ALL=C tr '{},' '\n\n\n' < "$tmp_index" |
-      LC_ALL=C sed -n "s/^[[:space:]]*\"tag_name\"[[:space:]]*:[[:space:]]*\"${tag_pattern}\"[[:space:]]*$/\1/p" |
+      LC_ALL=C sed -n "s/^[[:space:]]*\"tag_name\"[[:space:]]*:[[:space:]]*\"${tag_pattern}\"[[:space:]]*$/\2/p" |
       head -n 1
   }
   tmp_index="$(mktemp)"
   if [ "$channel" = stable ]; then
-    # release.yml marks only plain stable releases latest. This is a github.com
+    # fork-desktop-build.yml marks each desktop release latest. This is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
     fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
     version="$(first_release_version)"
@@ -217,7 +219,7 @@ if [ -z "$version" ]; then
     done
   fi
   rm -f "$tmp_index"
-  [ -n "$version" ] || fail "no ${channel} release found. M3 Code does not publish the t3 command as its own download. Install the desktop app, which includes it: https://github.com/MoyezM/t3code/releases/latest"
+  [ -n "$version" ] || fail "no ${channel} release found. All releases: https://github.com/${repo}/releases"
 fi
 case "$version" in
   *-preview.*)
@@ -279,15 +281,15 @@ else
   printf '  %sInstalling%s M3 Code %s%s%s\n\n' "$muted" "$reset" "$bold" "$version" "$reset" >&2
   step "Downloading..."
   fetch_status=0
-  fetch "${base_url}/v${version}/SHA256SUMS" "${staging}/SHA256SUMS" || fetch_status=$?
+  fetch "${release_prefix}${version}/SHA256SUMS" "${staging}/SHA256SUMS" || fetch_status=$?
   if [ "$fetch_status" -eq 44 ]; then
-    fail "t3 ${version} has no release archive for ${platform}-${arch}. M3 Code does not publish the t3 command as its own download. Install the desktop app, which includes it: https://github.com/MoyezM/t3code/releases/latest"
+    fail "t3 ${version} has no release archive for ${platform}-${arch}. The desktop app includes t3: https://github.com/MoyezM/t3code/releases/latest"
   elif [ "$fetch_status" -ne 0 ]; then
     fail "could not download the release checksums"
   fi
   expected="$(grep " \*\{0,1\}${archive}\$" "${staging}/SHA256SUMS" | cut -d' ' -f1)"
-  [ -n "$expected" ] || fail "t3 ${version} has no release archive for ${platform}-${arch}"
-  download "${base_url}/v${version}/${archive}" "${staging}/${archive}" || fail "could not download ${archive}"
+  [ -n "$expected" ] || fail "t3 ${version} has no release archive for ${platform}-${arch}. The desktop app includes t3: https://github.com/MoyezM/t3code/releases/latest"
+  download "${release_prefix}${version}/${archive}" "${staging}/${archive}" || fail "could not download ${archive}"
 
   step "Verifying the download..."
   actual="$(checksum "${staging}/${archive}")"

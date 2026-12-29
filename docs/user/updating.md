@@ -38,11 +38,13 @@ In the desktop app, change **Settings → About → Update track** to switch con
 
 ## Update a connected server manually
 
-| Situation                 | Action                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------- |
-| Desktop server            | Click **Update server** in **Settings → Environments**. The app relaunches by itself. |
-| `t3` from the desktop app | Update the desktop app on the host, then stop `t3 serve` and start it again.          |
-| Built from source         | Pull the newest `main`, build again and restart the server.                           |
+| Situation                 | Action                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| Desktop server            | Click **Update server** in **Settings → Environments**. The app relaunches by itself.   |
+| Background service        | Click **Update server** in **Settings → Environments**, or run `t3 update` on the host. |
+| `t3` installed on its own | Run `t3 update` on the host, then stop `t3 serve` and start it again.                   |
+| `t3` from the desktop app | Update the desktop app on the host, then stop `t3 serve` and start it again.            |
+| Built from source         | Pull the newest `main`, build again and restart the server.                             |
 
 Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
 
@@ -59,7 +61,7 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 
 ## Troubleshooting
 
-> Steps below that use `t3 update` need a `t3` download that M3 Code does not publish yet. The command stops with a message and changes nothing.
+> `t3` 0.1.1052 and older cannot download updates, so `t3 update` and **Update server** stop with a message and change nothing. Update the desktop app that brought it, or run the [install command](./install.md#command-line) once.
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the T3 home directory.

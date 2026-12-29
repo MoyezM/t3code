@@ -190,7 +190,11 @@ it.layer(
     },
     {
       label: "without a t3 archive to download, remote access runs through t3 serve",
-      prints: ["M3 Code does not publish yet", "Keep this command running:", "t3 serve"],
+      prints: [
+        "this M3 Code release has none to download",
+        "Keep this command running:",
+        "t3 serve",
+      ],
       installed: false,
       installFails: "unpublished",
       env: "",

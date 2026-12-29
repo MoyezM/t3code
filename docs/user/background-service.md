@@ -2,11 +2,11 @@
 
 Run M3 Code as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
 
-> **Not available from M3 Code downloads yet.** The service runs its own copy of `t3`, which M3 Code does not publish, so `t3 service install` and `t3 update` stop with a message. `t3 up` still sets up remote access and prints a `t3 serve` command to keep running instead. You can also keep the desktop app open (on Windows or Linux, turn on **Settings → Labs → Keep running in tray**). The rest of this page applies to a service that is already installed.
+> The service runs its own copy of `t3`, downloaded from the M3 Code release of the same version. If that release has none for your computer (Intel Macs, Windows on ARM, and some releases on Linux arm64 or Apple silicon), `t3 service install` stops with a message. `t3 up` then still sets up remote access and prints a `t3 serve` command to keep running instead.
 
 ## Manage the service
 
-Run these commands on the host machine:
+Install the `t3` command first ([Command line](./install.md#command-line)), then run these commands on the host machine:
 
 | Task                                    | Command                                                   |
 | --------------------------------------- | --------------------------------------------------------- |

@@ -406,7 +406,7 @@ export function ServerUpdateAction({
     return <CrossTrackNote />;
   }
 
-  // This server cannot update itself, and M3 Code comes only as the desktop app.
+  // This server cannot update itself, so send people to the M3 Code download.
   const needsReinstall = selfUpdate === null;
   const actionLabel = needsReinstall
     ? gt`Get M3 Code`

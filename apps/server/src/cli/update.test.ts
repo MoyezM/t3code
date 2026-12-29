@@ -120,6 +120,53 @@ it.effect("authenticates each release page until the requested channel is found"
   }),
 );
 
+it.effect("offers only a release with an archive for this machine", () =>
+  Effect.gen(function* () {
+    const httpClient = HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json(
+            new URL(request.url).searchParams.get("page") === "1"
+              ? [
+                  {
+                    tag_name: "m3code-desktop-v1.2.4",
+                    assets: [{ name: "t3-1.2.4-linux-x64.tar.gz" }],
+                  },
+                  {
+                    tag_name: "m3code-desktop-v1.2.3",
+                    assets: [
+                      { name: "t3-1.2.3-linux-arm64.tar.gz" },
+                      { name: "t3-1.2.3-linux-x64.tar.gz" },
+                    ],
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ),
+    );
+    const newest = (
+      arch: NodeJS.Architecture,
+      env: Record<string, string> = {},
+      platform: NodeJS.Platform = "linux",
+    ) =>
+      resolveNewestVersion("stable").pipe(
+        Effect.provideService(HostProcess.Platform, platform),
+        Effect.provideService(HostProcess.Architecture, arch),
+        Effect.provideService(HostProcess.Environment, env),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+      );
+    assert.equal(yield* newest("x64"), "1.2.4");
+    assert.equal(yield* newest("arm64"), "1.2.3");
+    // A mirror's own files decide what it can serve.
+    const mirror = { T3CODE_RELEASE_BASE_URL: "https://mirror.example/t3" };
+    assert.equal(yield* newest("arm64", mirror), "1.2.4");
+    const refused = yield* newest("x64", {}, "win32").pipe(Effect.flip);
+    assert.include(refused.message, "t3 1.2.4 cannot be downloaded.");
+  }),
+);
+
 it.effect("reads the newest version from the update feed file a mirror publishes", () =>
   Effect.gen(function* () {
     const requested: string[] = [];

@@ -79,10 +79,12 @@ const executable = (dir) => path.join(dir, process.platform === "win32" ? "t3.ex
 
 async function install(dir, key) {
   const archive = `t3-${version}-${key}.${process.platform === "win32" ? "zip" : "tar.gz"}`;
-  const base = (
-    process.env.T3CODE_RELEASE_BASE_URL || "https://github.com/MoyezM/t3code/releases/download"
-  ).replace(/\/+$/, "");
-  const sums = await (await get(`${base}/v${version}/SHA256SUMS`)).text();
+  // A mirror keeps one v<version> folder per release; M3 Code's own tags have a longer prefix.
+  const mirror = process.env.T3CODE_RELEASE_BASE_URL?.replace(/\/+$/, "");
+  const base = mirror
+    ? `${mirror}/v${version}`
+    : `https://github.com/MoyezM/t3code/releases/download/m3code-desktop-v${version}`;
+  const sums = await (await get(`${base}/SHA256SUMS`)).text();
   const expected = /^([0-9a-f]{64})\s+\*?(.+)$/im;
   const line = sums
     .split(/\r?\n/)
@@ -95,7 +97,7 @@ async function install(dir, key) {
   const staging = fs.mkdtempSync(`${dir}.staging-`);
   try {
     const file = path.join(staging, archive);
-    if ((await download(`${base}/v${version}/${archive}`, file)) !== line[1].toLowerCase()) {
+    if ((await download(`${base}/${archive}`, file)) !== line[1].toLowerCase()) {
       throw new Error(`checksum mismatch for ${archive}`);
     }
     // Windows' own tar.exe reads zip; a Git-for-Windows tar on PATH cannot.

@@ -2,6 +2,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHANNELS,
+  cliArchivePlatformKey,
   cliReleaseIndexPageUrl,
   cliReleaseChannelOf,
   newestCliReleaseVersion,
@@ -76,6 +77,7 @@ const ReleaseIndex = Schema.Array(
   Schema.Struct({
     tag_name: Schema.String,
     draft: Schema.optional(Schema.Boolean),
+    assets: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
   }),
 );
 const decodeReleaseIndex = Schema.decodeUnknownEffect(Schema.fromJsonString(ReleaseIndex));
@@ -120,6 +122,11 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   const httpClient = yield* HttpClient.HttpClient;
   const environment = yield* HostProcess.Environment;
   const githubToken = resolveGithubToken(explicitGithubToken, environment);
+  // A mirror decides for itself which archives it carries.
+  const platformKey = environment[CLI_RELEASE_BASE_URL_ENV]?.trim()
+    ? undefined
+    : cliArchivePlatformKey(yield* HostProcess.Platform, yield* HostProcess.Architecture);
+  let anyRelease: string | undefined;
   // GitHub includes every asset and release note. Try a short first page for frequent
   // background checks, then restart at page one at full size to avoid skipping releases.
   const recentCount = channel === "nightly" ? 5 : 20;
@@ -168,8 +175,10 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     );
     const version = newestCliReleaseVersion(releases, channel, {
       includeDrafts: channel === "preview" && githubToken !== undefined,
+      platformKey,
     });
     if (version !== undefined) return version;
+    anyRelease ??= newestCliReleaseVersion(releases, channel);
     if (releases.length === 0) break;
   }
   if (channel === "preview") {
@@ -181,7 +190,12 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
           : "No preview release was found. Make sure your GitHub token has access to MoyezM/t3code.",
     });
   }
-  return yield* new CliUpdateError({ reason: `No published ${channel} release was found.` });
+  return yield* new CliUpdateError({
+    reason:
+      anyRelease === undefined
+        ? `No published ${channel} release was found.`
+        : `t3 ${anyRelease} cannot be downloaded. ${M3_CODE_NO_CLI_DOWNLOAD}`,
+  });
 });
 
 /** The version an update mirror's feed file for this platform offers on `channel`. */

@@ -26,6 +26,14 @@ name: Fork desktop build
 # previous release, so the Windows and Linux links always update and the Mac
 # links never break. The run then shows failed even though it published.
 #
+# The release also carries the self-contained `t3` command: archives named
+# t3-<version>-<platform>.tar.gz or .zip and a SHA256SUMS that lists them.
+# scripts/install.sh, `t3 update`, the background service and SSH hosts download
+# these. Linux x64 and Windows x64 are always there. Linux arm64 and macOS arm64
+# are best effort and are left out when their job fails: an archive is never
+# carried over, because its name and contents belong to one version. There is no
+# macOS x64 archive (see scripts/build-cli-archive.ts).
+#
 # GitHub's Mac shortage can last days (Dec 24-25 2026: no Mac runner on any
 # run, macos-15, macos-15-intel, macos-26 and macos-latest alike; macos-13
 # and macos-14 are retired). So a schedule re-runs the build every 4 hours,
@@ -42,6 +50,7 @@ on:
       - "apps/server/**"
       - "apps/web/**"
       - "packages/**"
+      - "scripts/build-cli-archive.ts"
       - "scripts/build-desktop-artifact.ts"
       - "pnpm-lock.yaml"
       - ".github/workflows/fork-desktop-build.yml"
@@ -196,6 +205,8 @@ jobs:
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
+      # Only here: the retry builds on Intel, which cannot run this archive to test it.
+      cli_archive: true
       launch_check: false
 
   desktop_mac_x64:
@@ -294,6 +305,30 @@ jobs:
       cli_archive: true
       launch_check: true
 
+  # Built for its command-line archive; the release does not carry this AppImage.
+  # Publish waits for this job but does not need it to succeed.
+  desktop_linux_arm64:
+    name: Desktop Linux arm64
+    needs: [bundle]
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      version: ${{ needs.bundle.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: latest
+      relay_client_tracing: false
+      clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ needs.bundle.outputs.relay_url }}
+      label: Linux arm64
+      runner: ubuntu-24.04-arm
+      platform: linux
+      target: AppImage
+      arch: arm64
+      rust_target: aarch64-unknown-linux-gnu
+      resource_key: linux-arm64
+      cli_archive: true
+
   desktop_win_x64:
     name: Desktop Windows x64
     needs: [bundle]
@@ -314,6 +349,7 @@ jobs:
       arch: x64
       rust_target: x86_64-pc-windows-msvc
       resource_key: win32-x64
+      cli_archive: true
       verify_runner: windows-2025
 
   publish:
@@ -326,20 +362,29 @@ jobs:
         desktop_mac_x64,
         desktop_mac_x64_retry,
         desktop_linux_x64,
+        desktop_linux_arm64,
         desktop_win_x64,
       ]
-    # Runs when Windows and Linux built, even if a Mac build is missing.
+    # Runs when Windows and Linux x64 built, even if a Mac or Linux arm64 build is missing.
     if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
+    outputs:
+      cli_checks: ${{ steps.cli.outputs.checks }}
     steps:
       - name: Download desktop builds
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-*
           path: builds
+
+      - name: Download command-line archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          path: cli
 
       # Fixed names, so releases/latest/download/<name> is a stable link.
       # A Mac build that is missing (no runner on either pool) is carried over
@@ -430,6 +475,37 @@ jobs:
           feed builds/desktop-linux-x64/latest-linux.yml M3-Code-Linux-x64.AppImage latest-linux.yml
           cat assets/latest.yml assets/latest-linux.yml
 
+      # Archives keep the versioned names clients ask for, and SHA256SUMS covers
+      # exactly the files uploaded here.
+      - name: Add command-line archives
+        id: cli
+        shell: bash
+        env:
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          set -euo pipefail
+          archives=()
+          checks=()
+          add() { # <artifact> <platform key> <extension> <runner that checks it> [optional]
+            local name="t3-${VERSION}-$2.$3"
+            if [[ -f "cli/$1/$name" ]]; then
+              cp "cli/$1/$name" "assets/$name"
+              archives+=("$name")
+              if [[ -n "$4" ]]; then checks+=("{\"platform\":\"$2\",\"runner\":\"$4\"}"); fi
+            elif [[ "${5:-}" == optional ]]; then
+              echo "::warning::No $name in this run; the release goes out without it."
+            else
+              echo "::error::No $name in $1"; exit 1
+            fi
+          }
+          add cli-linux-x64 linux-x64 tar.gz ubuntu-24.04
+          add cli-win-x64 win32-x64 zip windows-2025
+          add cli-linux-arm64 linux-arm64 tar.gz ubuntu-24.04-arm optional
+          # Tested by its build job. No check here, so no wait for a Mac runner.
+          add cli-mac-arm64 darwin-arm64 tar.gz "" optional
+          (cd assets && sha256sum "${archives[@]}" > SHA256SUMS && cat SHA256SUMS)
+          echo "checks=[$(IFS=,; echo "${checks[*]}")]" >> "$GITHUB_OUTPUT"
+
       - name: Create release
         shell: bash
         env:
@@ -446,6 +522,8 @@ jobs:
           - macOS Intel: ${base}/M3-Code-macOS-x64.dmg
           - Windows: ${base}/M3-Code-Windows-x64-Setup.exe
           - Linux: ${base}/M3-Code-Linux-x64.AppImage
+
+          The \`t3-*\` files are the \`t3\` command on its own, for a computer without the desktop app. The install command is in https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/user/install.md#command-line. \`SHA256SUMS\` lists them.
           NOTES
           if [[ -s carried.txt ]]; then
             {
@@ -461,10 +539,11 @@ jobs:
           NOTES
           sed -i 's/^          //' notes.md
           # GitHub's release API sometimes answers 5xx, so try up to 5 times. gh
-          # publishes only after every asset is uploaded: a published release is
-          # complete, and a leftover draft is deleted before the next try.
-          published() {
-            [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == false ]]
+          # publishes only after every asset is uploaded, so a published release is
+          # complete. Only a release that a lookup confirms is a draft is deleted: when
+          # the lookup fails too, whatever is there stays.
+          is_draft() { # prints true, false, or nothing when there is no answer
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft || true
           }
           for attempt in 1 2 3 4 5; do
             if gh release create "$tag" assets/* \
@@ -475,14 +554,89 @@ jobs:
               --latest; then
               break
             fi
-            if published; then break; fi
+            if [[ "$(is_draft)" == false ]]; then break; fi
             if (( attempt == 5 )); then
               echo "::error::Could not create release ${tag} after ${attempt} tries"
               exit 1
             fi
             echo "::warning::Creating release ${tag} failed (try ${attempt}); trying again."
             sleep $(( attempt * 20 ))
-            if published; then break; fi
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes || true
+            draft="$(is_draft)"
+            if [[ "$draft" == false ]]; then break; fi
+            if [[ "$draft" == true ]]; then
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes || true
+            fi
           done
           echo "::notice title=Release::https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+
+  # Installs `t3` from the release just published, the way people do. A failure
+  # here does not undo the release: it says the command-line download is broken.
+  verify_cli:
+    name: Install t3 from the release (${{ matrix.platform }})
+    needs: [bundle, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.publish.outputs.cli_checks) }}
+    env:
+      VERSION: ${{ needs.bundle.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Install, then update from an older release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expect() { # <t3 home> <version>
+            local got
+            got="$("$1/runtime/versions/$2/t3$exe" --version)"
+            echo "$got"
+            [[ "$got" == "t3 v$2" ]] || { echo "::error::Expected t3 v$2, got $got"; exit 1; }
+          }
+          install() { # <root> [version]
+            export T3CODE_HOME="$1/home" T3CODE_INSTALL_BIN_DIR="$1/bin" T3CODE_VERSION="${2:-}"
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
+            else
+              sh scripts/install.sh
+            fi
+            unset T3CODE_VERSION
+          }
+          exe=""
+          root="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=.exe; root="$(cygpath -m "$RUNNER_TEMP")"; fi
+
+          install "$root/exact" "$VERSION"
+          expect "$root/exact/home" "$VERSION"
+
+          # The default install follows releases/latest, which a newer run may own by now.
+          is_latest() {
+            [[ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" == "m3code-desktop-v$VERSION" ]]
+          }
+          if is_latest; then
+            install "$root/latest"
+            if is_latest; then expect "$root/latest/home" "$VERSION"; fi
+          fi
+
+          older="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '
+            .[] | select(.draft | not) | select(.tag_name | startswith("m3code-desktop-v"))
+            | (.tag_name | ltrimstr("m3code-desktop-v")) as $v
+            | select(($v | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                and ($v | split(".") | map(tonumber)) < (env.VERSION | split(".") | map(tonumber)))
+            | select(any(.assets[]; .name | startswith("t3-\($v)-${{ matrix.platform }}."))) | $v' | head -n 1)"
+          if [[ -z "$older" ]]; then
+            echo "::notice::No older release has a ${{ matrix.platform }} archive, so t3 update was not tried."
+            exit 0
+          fi
+          install "$root/update" "$older"
+          "$root/update/home/runtime/versions/$older/t3$exe" update --base-dir "$root/update/home" --yes "$VERSION"
+          expect "$root/update/home" "$VERSION"
+          echo "::notice::t3 update went from $older to $VERSION on ${{ matrix.platform }}."

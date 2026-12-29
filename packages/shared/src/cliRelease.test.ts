@@ -61,6 +61,38 @@ describe("cliRelease", () => {
     expect(newestCliReleaseVersion(releases, "nightly")).toBeUndefined();
   });
 
+  it("skips releases whose files have no archive for the platform", () => {
+    const releases = [
+      { tag_name: "m3code-desktop-v0.1.1055", assets: [{ name: "t3-0.1.1055-linux-x64.tar.gz" }] },
+      {
+        tag_name: "m3code-desktop-v0.1.1054",
+        assets: [
+          { name: "t3-0.1.1054-darwin-arm64.tar.gz" },
+          { name: "t3-0.1.1054-linux-x64.tar.gz" },
+        ],
+      },
+      { tag_name: "m3code-desktop-v0.1.1052", assets: [{ name: "M3-Code-Linux-x64.AppImage" }] },
+    ];
+    const newest = (platformKey: "linux-x64" | "darwin-arm64" | "win32-x64") =>
+      newestCliReleaseVersion(releases, "stable", { platformKey });
+    expect(newest("linux-x64")).toBe("0.1.1055");
+    expect(newest("darwin-arm64")).toBe("0.1.1054");
+    expect(newest("win32-x64")).toBeUndefined();
+  });
+
+  it("uses M3 Code's tag on GitHub and v<version> on a mirror", () => {
+    const github = "https://github.com/MoyezM/t3code/releases/download/m3code-desktop-v0.1.1055";
+    expect(cliReleaseDownloadBaseUrl("0.1.1055")).toBe(github);
+    expect(cliReleaseDownloadBaseUrl("0.1.1055", " ")).toBe(github);
+    expect(cliReleaseAssetUrl("0.1.1055", "SHA256SUMS")).toBe(`${github}/SHA256SUMS`);
+    expect(cliReleaseDownloadBaseUrl("0.1.1055", "https://mirror.example/t3/")).toBe(
+      "https://mirror.example/t3/v0.1.1055",
+    );
+    expect(cliReleaseAssetUrl("0.1.1055", "SHA256SUMS", "https://mirror.example/t3?sig=a")).toBe(
+      "https://mirror.example/t3/v0.1.1055/SHA256SUMS?sig=a",
+    );
+  });
+
   it("never sends a download or release lookup upstream", () => {
     for (const url of [
       cliReleaseAssetUrl("0.1.1023", "SHA256SUMS"),
