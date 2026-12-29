@@ -39,22 +39,37 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Command line
 
-M3 Code does not publish `t3` as its own download yet. It comes with the desktop app, and it updates with the app. The `t3` package on npm, `npx t3` and the t3.codes install scripts all install T3 Code instead.
+The desktop app sets up `t3` for you. To install `t3` on its own, such as on a server, run the command for that computer. It goes in `~/.local/bin`:
+
+```bash
+# Linux, macOS (Apple silicon)
+curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.sh | sh
+```
+
+```powershell
+# Windows (x64, PowerShell)
+irm https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.ps1 | iex
+```
+
+Every release after 0.1.1052 has `t3` for Linux x64 and Windows x64. Some have none for Linux arm64 or Apple silicon. Then the command stops and says so: pick a version whose [release](https://github.com/MoyezM/t3code/releases) lists a `t3-` file for your computer and set `T3CODE_VERSION=<version>`, or use the desktop app on a Mac. If the desktop app already set up a newer `t3` on macOS or Linux, the command keeps it.
+
+The `t3` package on npm, `npx t3` and the t3.codes install scripts all install T3 Code instead.
 
 | Task                          | Command                                                                 |
 | ----------------------------- | ----------------------------------------------------------------------- |
 | Start server and open web app | `t3` (or `t3 ./my-project`)                                             |
 | Start server without browser  | `t3 serve`                                                              |
-| Connect another device        | `t3 pair` ([Remote access](./remote-access.md))                         |
+| Set up remote access          | `t3 up` ([Remote access](./remote-access.md))                           |
+| Run in the background         | `t3 service install` ([Background service](./background-service.md))    |
+| Update                        | `t3 update` ([Update M3 Code](./updating.md))                           |
 | Reclaim database space        | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
-
-`t3 update` and a new `t3 service install` need that separate download, so they stop with a message for now. See [Background service](./background-service.md).
+| Uninstall                     | `t3 uninstall`                                                          |
 
 If `t3` reports a server is already running, connect with `t3 pair` or pass a separate `--base-dir`. Run `t3 --help` for all commands.
 
-### Servers without a desktop
+### Intel Macs
 
-To run M3 Code on a machine with no desktop, build it from source with `vp` ([development runbook](https://github.com/MoyezM/t3code/blob/main/docs/operations/00_development.md#first-checkout)):
+There is no separate `t3` for Intel Macs. Use the desktop app, or build a server from source with `vp` ([development runbook](https://github.com/MoyezM/t3code/blob/main/docs/operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/MoyezM/t3code

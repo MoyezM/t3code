@@ -2,7 +2,7 @@
 
 The `t3` command runs and manages M3 Code servers, background services, remote access, threads, workflows, and diagnostics. Run `t3 --help` or `t3 <command> --help` for full flags.
 
-The desktop app includes `t3` and sets it up on first launch. M3 Code does not publish it as a separate download, so `t3 update` and a new `t3 service install` stop with a message. See [Install M3 Code](./install.md#command-line).
+The desktop app includes `t3` and sets it up on first launch. To install it without the desktop app, see [Install M3 Code](./install.md#command-line).
 
 ## Running and connecting
 

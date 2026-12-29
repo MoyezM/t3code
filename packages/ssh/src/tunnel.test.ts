@@ -136,6 +136,20 @@ describe("ssh tunnel scripts", () => {
     );
   });
 
+  it("downloads from M3 Code's release unless a mirror is set", () => {
+    assert.include(
+      SshTunnel.buildRemoteT3RunnerScript({ archiveVersion: "0.1.1055" }),
+      "T3_RELEASE_URL='https://github.com/MoyezM/t3code/releases/download/m3code-desktop-v0.1.1055'",
+    );
+    assert.include(
+      SshTunnel.buildRemoteT3RunnerScript({
+        archiveVersion: "0.1.1055",
+        releaseBaseUrl: "https://mirror.example/t3/",
+      }),
+      "T3_RELEASE_URL='https://mirror.example/t3/v0.1.1055'",
+    );
+  });
+
   it("names a mirror without its credentials when its download fails", () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
     try {

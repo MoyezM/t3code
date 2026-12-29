@@ -10,8 +10,8 @@ export const M3_CODE_DOWNLOAD_URL = `${M3_CODE_REPOSITORY_URL}/releases/latest`;
 /** fork-mobile-test-builds.yml replaces this file on each phone build. */
 export const M3_CODE_ANDROID_APK_URL = `${M3_CODE_REPOSITORY_URL}/releases/download/m3code-android/M3-Code-Android.apk`;
 
-/** Desktop builds tag their releases with this and the version, not upstream's plain `v`. */
+/** Releases are tagged with this and the version, not upstream's plain `v`. */
 export const M3_CODE_DESKTOP_TAG_PREFIX = "m3code-desktop-v";
 
-/** Why `t3 update`, a background service, or an SSH host finds no archive to download. */
-export const M3_CODE_NO_CLI_DOWNLOAD = `M3 Code does not publish the t3 command as its own download. It comes with the desktop app: install or update M3 Code from ${M3_CODE_DOWNLOAD_URL}.`;
+/** Follows "<version> cannot be downloaded" when its release has no archive for this machine. */
+export const M3_CODE_NO_CLI_DOWNLOAD = `There is no t3 download of that version for this kind of computer. The desktop app includes t3: install or update M3 Code from ${M3_CODE_DOWNLOAD_URL}.`;

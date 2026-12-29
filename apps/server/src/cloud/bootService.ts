@@ -783,7 +783,7 @@ export class BootServiceCommandError extends Schema.TaggedError<BootServiceComma
 ) {
   override get message(): string {
     if (this.unpublished === true) {
-      return "The background service needs its own copy of t3, which M3 Code does not publish yet.";
+      return "The background service needs its own copy of t3, and this M3 Code release has none to download for this kind of computer.";
     }
     return this.exitCode === undefined
       ? `Background setup failed while ${this.step}.`

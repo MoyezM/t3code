@@ -3,8 +3,8 @@
 #
 #   irm https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.ps1 | iex
 #
-# M3 Code has no CLI archives in its releases yet, so without T3CODE_RELEASE_BASE_URL this
-# stops and points to the desktop app. It never installs upstream's T3 Code.
+# M3 Code's releases have a Windows x64 archive and no Windows arm64 one; there this stops and
+# points to the desktop app. It never installs upstream's T3 Code.
 #
 # Environment:
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -12,7 +12,7 @@
 #   T3CODE_VERSION           exact version to install (overrides T3CODE_CHANNEL)
 #   T3CODE_HOME              T3 home directory (default: ~\.t3)
 #   T3CODE_INSTALL_BIN_DIR   where t3.exe is linked (default: ~\.local\bin)
-#   T3CODE_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
+#   T3CODE_RELEASE_BASE_URL  mirror with a v<version> folder per release (default: GitHub)
 #
 # The archive is unpacked into $T3CODE_HOME\runtime\versions\<version>, the
 # same layout `t3 service install` uses, so the service reuses this download.
@@ -20,7 +20,8 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repo = "MoyezM/t3code"
-$baseUrl = if ($env:T3CODE_RELEASE_BASE_URL) { $env:T3CODE_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
+# Before the version: M3 Code's own tag prefix, or a mirror's v<version> folders.
+$releasePrefix = if ($env:T3CODE_RELEASE_BASE_URL) { $env:T3CODE_RELEASE_BASE_URL.TrimEnd("/") + "/v" } else { "https://github.com/$repo/releases/download/m3code-desktop-v" }
 $t3Home = if ($env:T3CODE_HOME) { $env:T3CODE_HOME } else { Join-Path $HOME ".t3" }
 $binDir = if ($env:T3CODE_INSTALL_BIN_DIR) { $env:T3CODE_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 # Expands `~` and makes the path absolute: .NET calls and t3.cmd take it literally, cmdlets do not.
@@ -153,13 +154,13 @@ $channel = if ($env:T3CODE_CHANNEL) { $env:T3CODE_CHANNEL } else { "stable" }
 $version = $env:T3CODE_VERSION
 if (-not $version) {
   $tagPattern = switch ($channel) {
-    "stable" { '^v\d+\.\d+\.\d+$' }
-    "nightly" { '^v\d+\.\d+\.\d+-nightly\.\d+\.\d+$' }
-    "preview" { '^v\d+\.\d+\.\d+-preview\.\d+\.\d+$' }
+    "stable" { '^(m3code-desktop-)?v\d+\.\d+\.\d+$' }
+    "nightly" { '^(m3code-desktop-)?v\d+\.\d+\.\d+-nightly\.\d+\.\d+$' }
+    "preview" { '^(m3code-desktop-)?v\d+\.\d+\.\d+-preview\.\d+\.\d+$' }
     default { Fail "T3CODE_CHANNEL must be stable, nightly, or preview" }
   }
   if ($channel -eq "stable") {
-    # release.yml marks only plain stable releases latest. This is a github.com
+    # fork-desktop-build.yml marks each desktop release latest. This is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
     $release = Invoke-Retrying { Invoke-RestMethod -Uri "https://github.com/$repo/releases/latest" -Headers @{ "User-Agent" = "t3-install"; "Accept" = "application/json" } }
     $tag = ($release | Where-Object { $_.tag_name -match $tagPattern }).tag_name
@@ -171,8 +172,8 @@ if (-not $version) {
       if (-not $releases) { break }
     }
   }
-  if (-not $tag) { Fail "no $channel release found. M3 Code does not publish the t3 command as its own download. Install the desktop app, which includes it: https://github.com/MoyezM/t3code/releases/latest" }
-  $version = $tag.Substring(1)
+  if (-not $tag) { Fail "no $channel release found. All releases: https://github.com/$repo/releases" }
+  $version = $tag -replace '^(m3code-desktop-)?v', ''
 }
 if ($version -match '-preview\.') {
   Write-Warning "t3 $version is a preview build. Preview builds are cut by maintainers from unreleased branches to exercise the release pipeline. They can be broken, receive no fixes, and are never offered as updates. Set T3CODE_CHANNEL=stable (the default) for a supported build."
@@ -199,20 +200,20 @@ if ((Test-Path -LiteralPath (Join-Path $targetDir "t3.exe") -PathType Leaf) -and
     [Console]::Error.WriteLine("  ${muted}Installing$reset M3 Code $bold$version$reset`n")
     Step "Downloading..."
     try {
-      Fetch "$baseUrl/v$version/SHA256SUMS" (Join-Path $staging "SHA256SUMS")
+      Fetch "$releasePrefix$version/SHA256SUMS" (Join-Path $staging "SHA256SUMS")
     } catch {
       $status = $_.Exception.Response.StatusCode.value__
       if ($status -eq 404) {
-        Fail "t3 $version has no release archive for win32-$arch. M3 Code does not publish the t3 command as its own download. Install the desktop app, which includes it: https://github.com/MoyezM/t3code/releases/latest"
+        Fail "t3 $version has no release archive for win32-$arch. The desktop app includes t3: https://github.com/MoyezM/t3code/releases/latest"
       }
       throw
     }
-    Fetch "$baseUrl/v$version/$archive" (Join-Path $staging $archive) -progress
+    Fetch "$releasePrefix$version/$archive" (Join-Path $staging $archive) -progress
 
     Step "Verifying the download..."
 
     $expected = (Get-Content (Join-Path $staging "SHA256SUMS") | Where-Object { $_ -match "\s\*?$([regex]::Escape($archive))$" } | Select-Object -First 1)
-    if (-not $expected) { Fail "$archive is not listed in SHA256SUMS" }
+    if (-not $expected) { Fail "t3 $version has no release archive for win32-$arch. The desktop app includes t3: https://github.com/MoyezM/t3code/releases/latest" }
     $expected = ($expected -split "\s+")[0].ToLowerInvariant()
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $staging $archive)).Hash.ToLowerInvariant()
     if ($actual -ne $expected) { Fail "checksum mismatch for $archive" }

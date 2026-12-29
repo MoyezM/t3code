@@ -32,7 +32,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
       const body =
         url.pathname === "/MoyezM/t3code/releases/latest" &&
         request.headers.accept === "application/json"
-          ? { tag_name: "v1.2.3" }
+          ? { tag_name: "m3code-desktop-v1.2.3" }
           : url.pathname === "/repos/MoyezM/t3code/releases"
             ? {
                 "1": nightlies,

@@ -44,7 +44,13 @@ Windows and Linux installs update themselves. On macOS, download the new dmg to 
 
 ### The `t3` command
 
-The desktop app includes the `t3` command and sets it up on first launch. M3 Code does not publish it separately, so `npx t3`, the `t3` npm package and T3 Code's install scripts give you T3 Code instead. [Command line](./docs/user/install.md#command-line) has the details.
+The desktop app includes the `t3` command and sets it up on first launch. On a computer without the desktop app, such as a server, install it on its own:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.sh | sh
+```
+
+`npx t3`, the `t3` npm package and T3 Code's install scripts give you T3 Code instead. [Command line](./docs/user/install.md#command-line) has Windows and the details.
 
 ### Phone
 
