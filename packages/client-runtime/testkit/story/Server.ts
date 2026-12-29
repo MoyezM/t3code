@@ -106,8 +106,6 @@ type ServerQueryKey =
   | "toolsList"
   | "mcpGatewayServers"
   | "mcpServerIcons"
-  | "resourceTelemetryHistory"
-  | "processResourceHistory"
   | "welcome"
   | "updateOutcome"
   | "legacyThreadMigration";

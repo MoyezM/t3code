@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import * as RelayTracing from "@t3tools/shared/relayTracing";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,29 +8,19 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { allowedFor, relayLayer } from "./relayTracing.ts";
 
-const tracesTo = (policy?: ManagedPolicyDocument) =>
-  Effect.service(RelayTracing.RelayClientTracer).pipe(
+it.effect("traces nothing to T3 Connect, even with a destination", () =>
+  Effect.gen(function* () {
+    const tracer = yield* RelayTracing.RelayClientTracer;
+    assert.isTrue(Option.isNone(tracer));
+  }).pipe(
     Effect.provide(
       relayLayer(
         { serviceName: "t3code-server", runtime: "node", client: "environment-server" },
-        (set) => Effect.sync(() => set("minimal")),
+        (set) => Effect.sync(() => set("full")),
         { tracesUrl: "https://traces.example.com", tracesDataset: "relay", tracesToken: "token" },
-      ).pipe(Layer.provide(ManagedPolicy.layerTest(policy)), Layer.provide(FetchHttpClient.layer)),
+      ).pipe(Layer.provide(ManagedPolicy.layerTest()), Layer.provide(FetchHttpClient.layer)),
     ),
-    Effect.map(Option.isSome),
-  );
-
-it.effect("a policy with telemetry off stops relay tracing to T3 Connect", () =>
-  Effect.gen(function* () {
-    assert.isTrue(yield* tracesTo());
-    assert.isFalse(
-      yield* tracesTo({
-        schemaVersion: 1,
-        organization: "Example Corp",
-        limits: { telemetry: false },
-      }),
-    );
-  }),
+  ),
 );
 
 // M3 Code fork: telemetry is removed, so no environment or tier turns relay tracing on.

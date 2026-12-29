@@ -24,7 +24,6 @@ import {
   ATTACHMENT_ID_THREAD_SEGMENT_MAX_CHARS,
   toSafeThreadAttachmentSegment,
 } from "../attachmentStore.ts";
-import type * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
 
 const MEBIBYTE = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -87,7 +86,6 @@ export interface EventNdjsonLogStoreOptions {
   readonly maxBytes?: number;
   readonly maxFiles?: number;
   readonly batchWindowMs?: number;
-  readonly attribution?: ResourceAttribution.ResourceAttribution["Service"];
 }
 
 export class EventNdjsonLogDirectoryError extends Schema.TaggedError<EventNdjsonLogDirectoryError>()(
@@ -111,7 +109,6 @@ interface ResolvedOptions {
   readonly maxTotalBytes: number;
   readonly maxAgeMs: number;
   readonly retentionCheckIntervalMs: number;
-  readonly attribution: ResourceAttribution.ResourceAttribution["Service"] | undefined;
 }
 
 export interface PendingRecord {
@@ -136,12 +133,6 @@ interface WriterState {
   lastRetentionAt: number;
 }
 
-interface AttributionSummary {
-  readonly stream: EventNdjsonStream;
-  readonly count: number;
-  readonly logicalWriteBytes: number;
-}
-
 interface FileOperationFailure {
   readonly filePath: string;
   readonly cause: unknown;
@@ -152,7 +143,6 @@ interface RetentionResult {
 }
 
 interface DrainResult {
-  readonly attributions: ReadonlyArray<AttributionSummary>;
   readonly failures: ReadonlyArray<FileOperationFailure>;
 }
 
@@ -389,16 +379,13 @@ const writeBatchedMessages = Effect.fnUntraced(function* (
   sink: AsyncFileSink,
   records: ReadonlyArray<PendingRecord>,
   maxBytes: number,
-  onWritten: (records: ReadonlyArray<PendingRecord>) => void,
 ) {
   let pendingRecords: Array<PendingRecord> = [];
   let pendingBytes = 0;
 
   const flush = Effect.gen(function* () {
     if (pendingRecords.length === 0) return;
-    const writtenRecords = pendingRecords;
-    yield* sink.write(writtenRecords.map((record) => record.line).join(""));
-    onWritten(writtenRecords);
+    yield* sink.write(pendingRecords.map((record) => record.line).join(""));
     pendingRecords = [];
     pendingBytes = 0;
   });
@@ -538,7 +525,6 @@ function resolveOptions(options: EventNdjsonLogStoreOptions): Effect.Effect<Reso
     maxTotalBytes: DEFAULT_MAX_TOTAL_BYTES,
     maxAgeMs: DEFAULT_MAX_AGE_MS,
     retentionCheckIntervalMs: DEFAULT_RETENTION_CHECK_INTERVAL_MS,
-    attribution: options.attribution,
   } satisfies ResolvedOptions;
 
   return Effect.succeed(resolved);
@@ -557,10 +543,6 @@ const drainPending = Effect.fnUntraced(function* (input: {
 }): Effect.fn.Return<DrainResult> {
   const { sinks, writtenSinceRetention: writtenSegments } = input.state;
   const failures: Array<FileOperationFailure> = [];
-  const attributionByStream = new Map<
-    EventNdjsonStream,
-    { count: number; logicalWriteBytes: number }
-  >();
   const recordsBySegment = new Map<string, Array<PendingRecord>>();
 
   for (const record of input.records) {
@@ -583,23 +565,9 @@ const drainPending = Effect.fnUntraced(function* (input: {
       sinks.set(threadSegment, sink);
     }
 
-    const written = yield* writeBatchedMessages(
-      sink,
-      records,
-      input.options.maxBytes,
-      (writtenRecords) => {
-        for (const record of writtenRecords) {
-          const current = attributionByStream.get(record.stream) ?? {
-            count: 0,
-            logicalWriteBytes: 0,
-          };
-          attributionByStream.set(record.stream, {
-            count: current.count + 1,
-            logicalWriteBytes: current.logicalWriteBytes + record.bytes,
-          });
-        }
-      },
-    ).pipe(Effect.result);
+    const written = yield* writeBatchedMessages(sink, records, input.options.maxBytes).pipe(
+      Effect.result,
+    );
     if (Result.isFailure(written)) {
       sinks.delete(threadSegment);
       failures.push({ filePath, cause: written.failure });
@@ -637,7 +605,6 @@ const drainPending = Effect.fnUntraced(function* (input: {
     input.state.lastRetentionAt = input.now;
   }
   return {
-    attributions: Array.from(attributionByStream, ([stream, value]) => ({ stream, ...value })),
     failures: [...failures, ...retention.failures],
   };
 });
@@ -724,30 +691,6 @@ export const makeEventNdjsonLogStore = Effect.fnUntraced(function* (
         filePath: failure.filePath,
         errorTag: errorTag(failure.cause),
       });
-    }
-
-    if (resolved.attribution && result.attributions.length > 0) {
-      const completedAt = yield* Clock.currentTimeMillis;
-      const durationMs = Math.max(0, completedAt - startedAt);
-      const totalBytes = result.attributions.reduce(
-        (total, entry) => total + entry.logicalWriteBytes,
-        0,
-      );
-      yield* Effect.forEach(
-        result.attributions,
-        (entry) =>
-          resolved.attribution?.record({
-            component: "provider-event-log",
-            operation: `${entry.stream}.append`,
-            logicalWriteBytes: entry.logicalWriteBytes,
-            count: entry.count,
-            durationMs:
-              totalBytes === 0
-                ? 0
-                : Math.round(durationMs * (entry.logicalWriteBytes / totalBytes)),
-          }) ?? Effect.void,
-        { discard: true },
-      );
     }
   }, Effect.uninterruptible);
 

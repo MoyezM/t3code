@@ -24,14 +24,10 @@ import type { VcsStatusLocalResult, VcsStatusRemoteResult } from "@t3tools/contr
 import type { ProjectEntry } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { PullRequestDiffResult } from "@t3tools/contracts/pullRequest";
-import {
-  CALM_HOST_PRESSURE,
-  type ResourceMonitorSnapshotEvent,
-} from "@t3tools/contracts/resourceTelemetry";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
 import type { ReviewDiffPreviewResult } from "@t3tools/contracts/review";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { VcsProcessSpawnError } from "@t3tools/contracts/vcs";
-import * as Clock from "effect/Clock";
 import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -95,7 +91,6 @@ import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
 import * as DesktopTelemetryReceiver from "../src/resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as HostResources from "../src/resourceTelemetry/HostResources.ts";
 import * as NativeTelemetryClient from "../src/resourceTelemetry/NativeTelemetryClient.ts";
-import * as ResourceAttribution from "../src/resourceTelemetry/ResourceAttribution.ts";
 import * as ResourceTelemetry from "../src/resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "../src/review/ReviewService.ts";
 import * as SecretResolver from "../src/secrets/SecretResolver.ts";
@@ -188,8 +183,6 @@ interface WireBenchmarkServicesInput {
   readonly getCurrentVcsLocalStatus: () => VcsStatusLocalResult;
   readonly getVcsRefStamp: () => string;
   readonly vcsRemoteStatus: VcsStatusRemoteResult;
-  readonly telemetrySnapshots: ReadonlyArray<ResourceMonitorSnapshotEvent>;
-  readonly fixedTelemetryClock: Clock.Clock;
   readonly prDiffFixture: PullRequestDiffResult;
   readonly reviewDiffFixture: ReviewDiffPreviewResult;
   readonly workspaceEntriesFixture: ReadonlyArray<ProjectEntry>;
@@ -271,10 +264,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     HostPowerMonitor.layer,
     GitVcsDriver.layer,
     PullRequestFilesViewed.layer,
-    NativeTelemetryClient.layerTest({
-      readHistory: () => Effect.succeed(input.telemetrySnapshots),
-    }),
-    ResourceAttribution.layer,
+    NativeTelemetryClient.layerTest(),
     layerTestAnalytics,
     Layer.effect(
       ProviderRegistry.ProviderRegistry,
@@ -439,19 +429,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
       ),
     ).pipe(Layer.provide(SessionStore.layer)),
     PairingGrantStore.layer,
-    Layer.effect(
-      ResourceTelemetry.ResourceTelemetry,
-      Effect.map(ResourceTelemetry.ResourceTelemetry, (service) =>
-        ResourceTelemetry.ResourceTelemetry.of({
-          ...service,
-          readHistory: Effect.fn("wireBench.ResourceTelemetry.readHistory")((req) =>
-            service
-              .readHistory(req)
-              .pipe(Effect.provideService(Clock.Clock, input.fixedTelemetryClock)),
-          ),
-        }),
-      ),
-    ).pipe(Layer.provide(ResourceTelemetry.layer)),
+    ResourceTelemetry.layer,
   ).pipe(Layer.provideMerge(stageBaseServices));
 
   const stageAuthAndDrivers = Layer.mergeAll(

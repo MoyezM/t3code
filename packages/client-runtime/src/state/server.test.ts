@@ -4,7 +4,6 @@ import type { ServerConfig, ServerConfigStreamEvent } from "@t3tools/contracts/s
 import { UsageDay, type UsageSummary } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -17,11 +16,9 @@ import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as Socket from "effect/socket/Socket";
 
 import {
-  diagnosticsHistorySinceTimestamp,
   hydrateUsageSummary,
   isLegacyUpdateHandoffLoss,
   matchesServerUpdateReadyEvent,
-  mergeIncrementalDiagnosticsBuckets,
   nudgeReconnectDuringUpdateRestart,
   resolveServerUpdateProgressResult,
   serverUpdateStateAtom,
@@ -418,49 +415,6 @@ describe("server state projection", () => {
 
     // A fresh scan drops the cwd's other provider snapshots, as the server does.
     expect(record(fetched, claude, true, [])).toEqual([]);
-  });
-});
-
-describe("resource telemetry history", () => {
-  it("requests full history after a read with no retained samples so recovered samples backfill", () => {
-    const lastBucketStartMs = Date.parse("2026-06-17T12:00:50.000Z");
-    const previous = (retainedSampleCount: number) =>
-      Option.some({
-        windowMs: 60_000,
-        bucketMs: 10_000,
-        retainedSampleCount,
-        buckets: [{ startedAt: DateTime.makeUnsafe(lastBucketStartMs) }],
-      });
-    expect(diagnosticsHistorySinceTimestamp(previous(0), {})).toBeUndefined();
-    expect(diagnosticsHistorySinceTimestamp(previous(3), {})).toBe(lastBucketStartMs);
-  });
-
-  it("rejects incremental merge when windowStartMs cuts through a retained bucket without replacement", () => {
-    const baseMs = Date.parse("2026-06-17T12:00:00.000Z");
-    const bucket = (startOffsetMs: number, endOffsetMs: number, avgCpuPercent: number) => ({
-      startedAt: DateTime.makeUnsafe(baseMs + startOffsetMs),
-      endedAt: DateTime.makeUnsafe(baseMs + endOffsetMs),
-      avgCpuPercent,
-    });
-    const merged = mergeIncrementalDiagnosticsBuckets(
-      Option.some({
-        windowMs: 30_000,
-        bucketMs: 10_000,
-        buckets: [bucket(0, 10_000, 10), bucket(10_000, 20_000, 50), bucket(20_000, 30_000, 30)],
-      }),
-      {
-        readAt: DateTime.makeUnsafe(baseMs + 42_000),
-        windowMs: 30_000,
-        bucketMs: 10_000,
-        incremental: true,
-        buckets: [
-          bucket(20_000, 30_000, 30),
-          bucket(30_000, 40_000, 40),
-          bucket(40_000, 42_000, 42),
-        ],
-      },
-    );
-    expect(merged).toBeNull();
   });
 });
 

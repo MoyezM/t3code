@@ -1,5 +1,7 @@
 # Observability
 
+> **M3 Code fork:** OTLP export is removed. The `T3CODE_OTLP_*` and `OTEL_*` endpoint settings below are still read, but no trace, metric or log is sent anywhere. The local outputs work as described.
+
 Server observability has three outputs: pretty stdout logs (not persisted locally, except SSH-managed launches at `~/.t3/ssh-launch/<state>/server.log`), a local NDJSON trace file (always on), and optional OTLP export (traces, metrics, logs).
 
 ## Local traces and event-loop stalls

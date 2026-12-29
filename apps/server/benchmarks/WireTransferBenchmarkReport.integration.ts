@@ -10,8 +10,7 @@ export type WireBenchmarkBucketId =
   | "thread-open-paging"
   | "active-streaming-ws"
   | "reconnect-resume"
-  | "terminal-vcs-diff-sse"
-  | "telemetry-diagnostics";
+  | "terminal-vcs-diff-sse";
 
 export interface WireBenchmarkBucketDefinition {
   readonly id: WireBenchmarkBucketId;
@@ -19,14 +18,13 @@ export interface WireBenchmarkBucketDefinition {
   readonly weight: number;
 }
 
-// Weights approximate one 30-minute active coding session across all 6 traffic areas.
+// Weights approximate one 30-minute active coding session across all 5 traffic areas.
 export const WIRE_BENCHMARK_BUCKETS: ReadonlyArray<WireBenchmarkBucketDefinition> = [
   { id: "cold-connect-config", label: "Cold Connect and Config", weight: 1 },
   { id: "thread-open-paging", label: "Thread Open and Paging", weight: 3 },
   { id: "active-streaming-ws", label: "Active Streaming and WS Framing", weight: 6 },
   { id: "reconnect-resume", label: "Reconnect and Resume", weight: 2 },
   { id: "terminal-vcs-diff-sse", label: "Terminal, VCS, Diff and SSE", weight: 2 },
-  { id: "telemetry-diagnostics", label: "Telemetry and Diagnostics", weight: 2 },
 ];
 
 const WIRE_SCENARIO_IDS = [
@@ -57,7 +55,6 @@ const WIRE_SCENARIO_IDS = [
   "projects-list-entries",
   "pr-diff-http",
   "sse-event-stream",
-  "telemetry-history-poll",
 ] as const;
 
 export type WireScenarioId = (typeof WIRE_SCENARIO_IDS)[number];
@@ -165,7 +162,6 @@ const SCENARIO_CEILINGS: Readonly<
     "projects-list-entries": { totalWireBytes: 650, totalDecodedBytes: 6_700 },
     "pr-diff-http": { totalWireBytes: 1_650, totalDecodedBytes: 27_000 },
     "sse-event-stream": { totalWireBytes: 22_000, totalDecodedBytes: 20_000 },
-    "telemetry-history-poll": { totalWireBytes: 2_950, totalDecodedBytes: 43_800 },
   },
   uncompressed: {
     "config-cold-open": { totalWireBytes: 41_200, totalDecodedBytes: 41_200 },
@@ -195,7 +191,6 @@ const SCENARIO_CEILINGS: Readonly<
     "projects-list-entries": { totalWireBytes: 6_700, totalDecodedBytes: 6_700 },
     "pr-diff-http": { totalWireBytes: 27_500, totalDecodedBytes: 27_000 },
     "sse-event-stream": { totalWireBytes: 20_500, totalDecodedBytes: 20_000 },
-    "telemetry-history-poll": { totalWireBytes: 43_800, totalDecodedBytes: 43_800 },
   },
 };
 
