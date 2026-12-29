@@ -7,7 +7,7 @@ Drive M3 Code from your phone, browser (`app.t3.codes`), or another desktop app 
 T3 Connect links your host to your other devices without router port-forwarding. When a device can reach the host over your LAN or Tailscale, the desktop and mobile apps connect directly instead, which is faster and allows attachments up to 2 GB. This needs no setup. On Windows, allow M3 Code when Windows Firewall asks.
 
 - **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect**. Closing the desktop app's last window stops its local server unless you turn on **Settings → Labs → Keep running in tray** on Windows or Linux; then M3 Code keeps running in the system tray until you choose **Quit** from the tray icon. Use the [background service](./background-service.md) for unattended access.
-- **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. This also installs the [background service](./background-service.md). Check status with `t3 status [--json]`.
+- **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. This also installs the [background service](./background-service.md) where it can. If it prints a `t3 serve` command instead, run that and keep it open. Check status with `t3 status [--json]`.
 - **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To leave one out on a device, switch it off or remove it in **Settings → Environments**. A removed environment stays removed on that device until you add it again or sign out.
 
 On Linux, **Keep running in tray** needs a desktop with a system tray. Without one, closing the window quits M3 Code.
@@ -45,7 +45,7 @@ Free T3 Connect accounts can link up to **3 host machines** (phones and browsers
 ## Pair over a LAN or private network
 
 - **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
-- **CLI host**: Run `t3 up --lan` (background service) or `t3 serve --lan` (foreground), then run `t3 pair` to generate a QR code / pairing URL (`t3code://pair` opens directly in the desktop app).
+- **CLI host**: Run `t3 up --lan` (background service) or `t3 serve --lan` (foreground). If `t3 up` prints a `t3 serve` command, run that and keep it open. Then run `t3 pair` to generate a QR code / pairing URL (`t3code://pair` opens directly in the desktop app).
 - **Hosted web app (`app.t3.codes`)**: Requires an HTTPS endpoint (T3 Connect or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.
 

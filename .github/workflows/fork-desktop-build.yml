@@ -618,16 +618,19 @@ jobs:
           expect "$root/exact/home" "$VERSION"
 
           # The default install follows releases/latest, which a newer run may own by now.
-          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-          if [[ "$latest" == "m3code-desktop-v$VERSION" ]]; then
+          is_latest() {
+            [[ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" == "m3code-desktop-v$VERSION" ]]
+          }
+          if is_latest; then
             install "$root/latest"
-            expect "$root/latest/home" "$VERSION"
+            if is_latest; then expect "$root/latest/home" "$VERSION"; fi
           fi
 
           older="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '
             .[] | select(.draft | not) | select(.tag_name | startswith("m3code-desktop-v"))
             | (.tag_name | ltrimstr("m3code-desktop-v")) as $v
-            | select($v != env.VERSION)
+            | select(($v | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                and ($v | split(".") | map(tonumber)) < (env.VERSION | split(".") | map(tonumber)))
             | select(any(.assets[]; .name | startswith("t3-\($v)-${{ matrix.platform }}."))) | $v' | head -n 1)"
           if [[ -z "$older" ]]; then
             echo "::notice::No older release has a ${{ matrix.platform }} archive, so t3 update was not tried."

@@ -51,7 +51,19 @@ curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.
 irm https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.ps1 | iex
 ```
 
-Every release after 0.1.1052 has `t3` for Linux x64 and Windows x64. Some have none for Linux arm64 or Apple silicon. Then the command stops and says so: pick a version whose [release](https://github.com/MoyezM/t3code/releases) lists a `t3-` file for your computer and set `T3CODE_VERSION=<version>`, or use the desktop app on a Mac. If the desktop app already set up a newer `t3` on macOS or Linux, the command keeps it.
+Every release after 0.1.1052 has `t3` for Linux x64 and Windows x64. Some have none for Linux arm64 or Apple silicon. Then the command stops and says so. On a Mac, use the desktop app. Otherwise pick a version whose [release](https://github.com/MoyezM/t3code/releases) lists a `t3-` file for your computer, and run this before the install command:
+
+```bash
+# Linux, macOS
+export T3CODE_VERSION=<version>
+```
+
+```powershell
+# Windows
+$env:T3CODE_VERSION = "<version>"
+```
+
+If the desktop app already set up a newer `t3` on macOS or Linux, the command keeps it, unless you set `T3CODE_VERSION` or `T3CODE_CHANNEL`.
 
 The `t3` package on npm, `npx t3` and the t3.codes install scripts all install T3 Code instead.
 
