@@ -39,7 +39,6 @@ const SCENARIO_BUCKET_MAP: ReadonlyArray<
   ["projects-list-entries", "terminal-vcs-diff-sse"],
   ["pr-diff-http", "terminal-vcs-diff-sse"],
   ["sse-event-stream", "terminal-vcs-diff-sse"],
-  ["telemetry-history-poll", "telemetry-diagnostics"],
 ];
 
 function makeScenarios(

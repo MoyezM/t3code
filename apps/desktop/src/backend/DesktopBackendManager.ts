@@ -625,13 +625,6 @@ export const runBackendProcess = Effect.fn("runBackendProcess")(function* (
           cause: Cause.pretty(cause),
         }),
       ),
-      Effect.ensuring(
-        handleControl({
-          version: 1,
-          type: "setDiagnosticsDemand",
-          enabled: false,
-        }),
-      ),
       Effect.forkScoped,
     );
   }
@@ -1084,7 +1077,6 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
                 if (isCurrentRun) {
                   yield* Ref.set(migrationProgress, null);
                   yield* spec.onMigrationProgress?.(null) ?? Effect.void;
-                  yield* desktopTelemetryPublisher.removeControlSource(spec.id);
                   if (Option.isSome(pid)) {
                     if (exitObserved && !stopRequested) {
                       yield* backendOutputLog.persistFailure({
@@ -1418,7 +1410,6 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
           ),
         );
         if (cleanup.needsCleanup) {
-          yield* desktopTelemetryPublisher.removeControlSource(spec.id);
           yield* backendOutputLog.discardSession;
         }
         if (cleanup.shouldStart) {

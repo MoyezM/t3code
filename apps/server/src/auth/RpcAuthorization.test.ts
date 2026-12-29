@@ -1,5 +1,4 @@
 import {
-  AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
   AuthProvidersManageScope,
@@ -134,7 +133,7 @@ it("requires operate permission for tool updates even alongside a read-only chec
 });
 
 describe("RPC scope middleware", () => {
-  const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;
+  const tested = [WS_METHODS.serverProbe, WS_METHODS.serverGetWrappedHistory] as const;
   const group = WsRpcGroup.omit(
     ...[...WsRpcGroup.requests.keys()].filter(
       (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
@@ -142,34 +141,28 @@ describe("RPC scope middleware", () => {
     ),
   );
 
-  it.effect.each([
-    { scopes: [AuthOrchestrationReadScope], missing: AuthEnvironmentMaintainScope },
-    {
-      scopes: [AuthOrchestrationReadScope, AuthEnvironmentMaintainScope],
-      missing: AuthDiagnosticsReadScope,
-    },
-  ])("rejects telemetry retry without $missing before its handler runs", ({ scopes, missing }) =>
+  it.effect("rejects wrapped history without diagnostics access before its handler runs", () =>
     Effect.gen(function* () {
       const handled: Array<string> = [];
       const client = yield* RpcTest.makeClient(group).pipe(
         Effect.provide(
           Layer.mergeAll(
             group.toLayerHandler(WS_METHODS.serverProbe, () => Effect.succeed({})),
-            group.toLayerHandler(WS_METHODS.serverRetryResourceTelemetry, () =>
-              Effect.sync(() => handled.push("retry")).pipe(Effect.andThen(Effect.never)),
+            group.toLayerHandler(WS_METHODS.serverGetWrappedHistory, () =>
+              Effect.sync(() => handled.push("wrapped")).pipe(Effect.andThen(Effect.never)),
             ),
-            RpcAuthorization.layer(scopes),
+            RpcAuthorization.layer([AuthOrchestrationReadScope]),
           ),
         ),
       );
 
       expect(yield* client[WS_METHODS.serverProbe]({})).toEqual({});
-      expect(
-        yield* client[WS_METHODS.serverRetryResourceTelemetry]({}).pipe(Effect.flip),
-      ).toMatchObject({
-        _tag: "EnvironmentAuthorizationError",
-        requiredPermission: missing,
-      });
+      expect(yield* client[WS_METHODS.serverGetWrappedHistory]({}).pipe(Effect.flip)).toMatchObject(
+        {
+          _tag: "EnvironmentAuthorizationError",
+          requiredPermission: AuthDiagnosticsReadScope,
+        },
+      );
       expect(handled).toEqual([]);
     }),
   );

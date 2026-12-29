@@ -5,15 +5,9 @@ import {
   ProviderMcpSignInCompleteResult,
 } from "@t3tools/contracts/provider";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import {
-  HostResourcesSnapshot,
-  ResourceTelemetryHistory,
-  ResourceTelemetryHistoryInput,
-} from "@t3tools/contracts/resourceTelemetry";
+import { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
-  ServerProcessResourceHistoryInput,
-  ServerProcessResourceHistoryResult,
   ServerProviderUpdatedPayload,
   ServerSelfUpdateError,
   type ServerConfig,
@@ -23,8 +17,6 @@ import {
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { describe, expect, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Story from "../testkit/story/Story.ts";
@@ -129,98 +121,6 @@ const setupMcpSteps = (host: HostRef) =>
     Server.mountAtom(host, "mcpServerIcons", undefined, { await: true }),
     Server.mountAtom(host, "mcpGatewayServers", undefined, { await: true }),
   ] as const;
-
-const HISTORY_BASE_ISO = "2026-06-17T12:00:00.000Z";
-const HISTORY_BASE_MS = Date.parse(HISTORY_BASE_ISO);
-const HISTORY_QUERY_INPUT = { windowMs: 60_000, bucketMs: 10_000 } as const;
-const HEALTHY_TELEMETRY_SOURCE = {
-  status: "healthy" as const,
-  lastSampleAt: Option.none<DateTime.Utc>(),
-  lastError: Option.none<string>(),
-};
-const TELEMETRY_HEALTH = {
-  native: HEALTHY_TELEMETRY_SOURCE,
-  desktop: HEALTHY_TELEMETRY_SOURCE,
-  sidecarVersion: Option.none<string>(),
-  sidecarPid: Option.none<number>(),
-  restartCount: 0,
-  collectionDurationMicros: 100,
-  scannedProcessCount: 1,
-  retainedProcessCount: 1,
-  inaccessibleProcessCount: 0,
-};
-const HISTORY_RESPONSES = [
-  {
-    readAtOffsetMs: 63_000,
-    retainedSampleCount: 7,
-    buckets: [
-      [3_000, 10_000, 99],
-      [10_000, 20_000, 10],
-      [20_000, 30_000, 20],
-      [30_000, 40_000, 30],
-      [40_000, 50_000, 40],
-      [50_000, 60_000, 50],
-      [60_000, 63_000, 60],
-    ] as const,
-  },
-  {
-    readAtOffsetMs: 68_000,
-    retainedSampleCount: 8,
-    incremental: true,
-    buckets: [
-      [8_000, 10_000, 12],
-      [60_000, 68_000, 65],
-    ] as const,
-  },
-  {
-    readAtOffsetMs: 73_000,
-    retainedSampleCount: 8,
-    incremental: true,
-    buckets: [
-      [60_000, 70_000, 66],
-      [70_000, 73_000, 70],
-    ] as const,
-  },
-  {
-    readAtOffsetMs: 73_000,
-    retainedSampleCount: 8,
-    buckets: [
-      [13_000, 20_000, 15],
-      [20_000, 30_000, 20],
-      [30_000, 40_000, 30],
-      [40_000, 50_000, 40],
-      [50_000, 60_000, 50],
-      [60_000, 70_000, 66],
-      [70_000, 73_000, 70],
-    ] as const,
-  },
-] as const;
-
-const makeHistoryBucket = (startMs: number, endMs: number, avgCpu: number) => ({
-  startedAt: DateTime.makeUnsafe(HISTORY_BASE_MS + startMs),
-  endedAt: DateTime.makeUnsafe(HISTORY_BASE_MS + endMs),
-  avgCpuPercent: avgCpu,
-  maxCpuPercent: avgCpu,
-  maxRssBytes: 1_024,
-  maxProcessCount: 1,
-});
-
-const historyBasePayload = (count: number) => {
-  const spec = HISTORY_RESPONSES[Math.min(count - 1, HISTORY_RESPONSES.length - 1)]!;
-  return {
-    spec,
-    base: {
-      readAt: DateTime.makeUnsafe(HISTORY_BASE_MS + spec.readAtOffsetMs),
-      windowMs: 60_000,
-      bucketMs: 10_000,
-      sampleIntervalMs: 1_000,
-      retainedSampleCount: spec.retainedSampleCount,
-      topProcesses: [],
-      ...("incremental" in spec ? { incremental: spec.incremental } : {}),
-    },
-    buckets: spec.buckets.map(([s, e, cpu]) => makeHistoryBucket(s, e, cpu)),
-  };
-};
 
 describe("Spec: Server Self-Update Recovery", () => {
   it.effect("cancels an in-flight boot-service update without entering resume observation", () => {
@@ -981,104 +881,4 @@ describe("Spec: Server MCP and Tools Selective Invalidation", () => {
       );
     },
   );
-});
-
-describe("Spec: Server Resource Telemetry Histories", () => {
-  for (const kind of ["resourceTelemetryHistory", "processResourceHistory"] as const) {
-    it.effect(
-      `merges incremental leading/trailing buckets and falls back to full reads for ${kind}`,
-      () => {
-        const host = Server.host(`env-${kind}`, {
-          label: `Telemetry Host (${kind})`,
-          httpBaseUrl: `https://${kind.toLowerCase()}.example.test`,
-        });
-        const isTelemetry = kind === "resourceTelemetryHistory";
-        const method = isTelemetry
-          ? WS_METHODS.serverGetResourceTelemetryHistory
-          : WS_METHODS.serverGetProcessResourceHistory;
-
-        const stubRpc = isTelemetry
-          ? Server.replyRpc(
-              host,
-              method,
-              ResourceTelemetryHistory,
-              ({ count }) => {
-                const { base, buckets } = historyBasePayload(count);
-                return {
-                  ...base,
-                  buckets: buckets.map((b) => ({ ...b, ioReadBytes: 0, ioWriteBytes: 0 })),
-                  health: TELEMETRY_HEALTH,
-                };
-              },
-              { decodeInput: Schema.decodeUnknownSync(ResourceTelemetryHistoryInput) },
-            )
-          : Server.replyRpc(
-              host,
-              method,
-              ServerProcessResourceHistoryResult,
-              ({ count }) => {
-                const { base, buckets } = historyBasePayload(count);
-                return { ...base, totalCpuSecondsApprox: 1, buckets, error: Option.none() };
-              },
-              { decodeInput: Schema.decodeUnknownSync(ServerProcessResourceHistoryInput) },
-            );
-
-        return Story.make({ name: `incremental-${kind}`, hosts: [host] })(
-          Server.connect(host, { mountLiveConfig: false }),
-          Server.useFakePollingTimers(),
-          stubRpc,
-          Server.mountAtom(host, kind, HISTORY_QUERY_INPUT),
-          Server.expectAtom(host, kind, {
-            check: (value) => {
-              expect(value.buckets.map((b) => b.avgCpuPercent)).toEqual([
-                99, 10, 20, 30, 40, 50, 60,
-              ]);
-            },
-          }),
-          Server.expectRpc(host, { method, requests: [HISTORY_QUERY_INPUT] }),
-          Server.advancePollingTimers(5_000),
-          Server.expectAtom(host, kind, {
-            predicate: (v) => v.buckets[0]?.avgCpuPercent === 12,
-            check: (value) => {
-              expect(value.incremental).toBe(false);
-              expect(value.buckets.map((b) => b.avgCpuPercent)).toEqual([
-                12, 10, 20, 30, 40, 50, 65,
-              ]);
-              expect(DateTime.toEpochMillis(value.buckets[0]!.startedAt)).toBe(
-                HISTORY_BASE_MS + 8_000,
-              );
-            },
-          }),
-          Server.expectRpc(host, {
-            method,
-            requests: [
-              HISTORY_QUERY_INPUT,
-              { ...HISTORY_QUERY_INPUT, sinceTimestamp: HISTORY_BASE_MS + 60_000 },
-            ],
-          }),
-          Server.advancePollingTimers(5_000),
-          Server.expectAtom(host, kind, {
-            predicate: (v) => v.buckets[0]?.avgCpuPercent === 15,
-            check: (value) => {
-              expect(value.buckets.map((b) => b.avgCpuPercent)).toEqual([
-                15, 20, 30, 40, 50, 66, 70,
-              ]);
-              expect(DateTime.toEpochMillis(value.buckets[0]!.startedAt)).toBe(
-                HISTORY_BASE_MS + 13_000,
-              );
-            },
-          }),
-          Server.expectRpc(host, {
-            method,
-            requests: [
-              HISTORY_QUERY_INPUT,
-              { ...HISTORY_QUERY_INPUT, sinceTimestamp: HISTORY_BASE_MS + 60_000 },
-              { ...HISTORY_QUERY_INPUT, sinceTimestamp: HISTORY_BASE_MS + 60_000 },
-              HISTORY_QUERY_INPUT,
-            ],
-          }),
-        );
-      },
-    );
-  }
 });

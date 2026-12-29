@@ -14,7 +14,7 @@ import type { AgentProcess } from "@t3tools/shared/AgentScope";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
-export const MAX_DELTA_INTERVAL_MS = 30_000;
+const MAX_DELTA_INTERVAL_MS = 30_000;
 const ELECTRON_IDENTITY_TOLERANCE_MS = 2_000;
 const SCRIPT_RUNTIME = /^(?:node|bun|deno)(?:\.exe)?$/;
 const PROVIDER_GROUPS = [
@@ -29,13 +29,6 @@ const PROVIDER_GROUPS = [
 
 function matchProviderGroup(label: string) {
   return PROVIDER_GROUPS.find(([pattern]) => pattern.test(label))?.[1];
-}
-
-export function providerProcessGroup(name: string, command: string) {
-  const lowerName = name.toLowerCase();
-  // A script provider has a runtime name. For other processes the name alone determines the group.
-  const label = SCRIPT_RUNTIME.test(lowerName) ? command.toLowerCase() : lowerName;
-  return matchProviderGroup(label);
 }
 
 export function macAgentUsage(
@@ -154,7 +147,7 @@ export const emptyTelemetryCounters = (): TelemetryCounters => ({
   allT3: emptyGroupCounters(),
 });
 
-export function processIdentityKey(pid: number, startTimeMs: number): string {
+function processIdentityKey(pid: number, startTimeMs: number): string {
   return `${pid}:${startTimeMs}`;
 }
 
@@ -162,7 +155,7 @@ function finiteNonNegative(value: number): number {
   return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-export function categoryGroup(
+function categoryGroup(
   category: ResourceTelemetryProcessCategory,
 ): "backend" | "electron" | "monitor" {
   if (category === "resource-monitor") return "monitor";
@@ -467,17 +460,8 @@ function processCommandLabel(name: string, command: string): string {
     : name;
 }
 
-const FIXED_COMMAND_LABELS: ReadonlySet<string> = new Set(
-  PROVIDER_GROUPS.map(([, label]) => label),
-);
-
-/** Current monitors send the process name or a fixed provider label, never a command line. */
-export function isFixedCommandLabel(name: string, command: string): boolean {
-  return command === name || FIXED_COMMAND_LABELS.has(command);
-}
-
 /** Counter deltas and the normalized row for one process whose tree placement is already known. */
-export function sampleProcessDelta(input: {
+function sampleProcessDelta(input: {
   readonly process: ResourceMonitorProcessSample;
   readonly identityKey: string;
   readonly previous: ProcessState | undefined;

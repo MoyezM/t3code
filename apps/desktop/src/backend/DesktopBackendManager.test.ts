@@ -196,7 +196,6 @@ function makeTestInstance(input: MakeInstanceInput) {
       changes: Stream.empty,
       encoded: input.desktopTelemetryStream ?? Stream.empty,
       handleControlForSource: () => Effect.void,
-      removeControlSource: () => Effect.void,
       publishUpdateReport: () => Effect.void,
       updateRequests: Stream.empty,
       updateCommits: Stream.empty,
@@ -614,7 +613,6 @@ describe("DesktopBackendManager", () => {
       let shutdownCount = 0;
       let persistedFailureCount = 0;
       let discardedSessionCount = 0;
-      let removedTelemetrySources = 0;
 
       const layerSpawner = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
@@ -667,12 +665,6 @@ describe("DesktopBackendManager", () => {
             discardedSessionCount += 1;
           }),
         },
-        desktopTelemetryPublisher: {
-          removeControlSource: () =>
-            Effect.sync(() => {
-              removedTelemetrySources += 1;
-            }),
-        },
       });
       assert.isTrue(Option.isNone(yield* instance.currentConfig));
 
@@ -696,7 +688,6 @@ describe("DesktopBackendManager", () => {
       assert.equal(closedCount, 1);
       assert.equal(persistedFailureCount, 0);
       assert.equal(discardedSessionCount, 1);
-      assert.equal(removedTelemetrySources, 1);
 
       const stoppedSnapshot = yield* instance.snapshot;
       assert.isFalse(yield* Ref.get(backendReadyFlag));

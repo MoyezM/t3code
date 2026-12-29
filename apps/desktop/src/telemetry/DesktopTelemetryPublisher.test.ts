@@ -62,7 +62,7 @@ function layerElectronApp(
 }
 
 describe("DesktopTelemetryPublisher", () => {
-  it.effect("reports low power mode, slows live diagnostics, and samples while a probe hangs", () =>
+  it.effect("reports low power mode and samples while a probe hangs", () =>
     Effect.gen(function* () {
       const listeners = new Map<string, () => void>();
       let read: DesktopLowPowerMode.DesktopLowPowerMode["Service"]["read"] = Effect.succeed("true");
@@ -102,11 +102,6 @@ describe("DesktopTelemetryPublisher", () => {
           if (match) return match;
         }
       });
-      yield* publisher.handleControlForSource("live", {
-        version: 1,
-        type: "setDiagnosticsDemand",
-        enabled: true,
-      });
       const constrained = yield* awaitPower((power) => power.lowPowerMode === "true");
       yield* TestClock.adjust("14 seconds");
       assert.equal((yield* latest).sequence, constrained.sequence);
@@ -114,7 +109,7 @@ describe("DesktopTelemetryPublisher", () => {
       read = Effect.succeed("false");
       listeners.get("on-ac")?.();
       const normal = yield* awaitPower((power) => power.lowPowerMode === "false");
-      yield* TestClock.adjust("3 seconds");
+      yield* TestClock.adjust("90 seconds");
       assert.equal((yield* latest).sequence, normal.sequence + 3);
 
       read = Effect.never;

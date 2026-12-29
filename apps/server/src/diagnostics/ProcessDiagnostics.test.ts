@@ -10,7 +10,6 @@ import * as Option from "effect/Option";
 
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
-import * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
 import * as ResourceTelemetry from "../resourceTelemetry/ResourceTelemetry.ts";
 import * as ProcessDiagnostics from "./ProcessDiagnostics.ts";
 
@@ -47,7 +46,6 @@ function layerTelemetryFor(
       lastSampleAt: Option.some(DateTime.makeUnsafe(snapshot.sampledAtUnixMs)),
       lastError: Option.none(),
       restartCount: 0,
-      sampleIntervalMs: 1_000,
     }),
   });
   const layerDesktop = desktopSnapshot
@@ -60,9 +58,7 @@ function layerTelemetryFor(
         }),
       })
     : DesktopTelemetryReceiver.layerTest();
-  return ResourceTelemetry.layer.pipe(
-    Layer.provide(Layer.mergeAll(layerNative, layerDesktop, ResourceAttribution.layer)),
-  );
+  return ResourceTelemetry.layer.pipe(Layer.provide(Layer.mergeAll(layerNative, layerDesktop)));
 }
 
 describe("ProcessDiagnostics", () => {

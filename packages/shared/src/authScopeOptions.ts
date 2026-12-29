@@ -59,7 +59,7 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
   {
     scope: AuthDiagnosticsReadScope,
     title: msg("View diagnostics and usage"),
-    description: msg("Read process diagnostics, resource history, and usage totals."),
+    description: msg("Read process diagnostics and usage totals."),
   },
   {
     scope: AuthTerminalReadScope,
