@@ -1,5 +1,9 @@
 # Contributing
 
+> M3 Code is an unofficial fork of T3 Code. Send M3 Code changes as pull requests to
+> [MoyezM/t3code](https://github.com/MoyezM/t3code/pulls). The rest of this page is T3 Code's policy
+> for its own repository, and M3 Code problems should not be reported there.
+
 T3 Code is a project built by and for the community of agentic devs pushing the absolute limits of
 modern AI tools.
 

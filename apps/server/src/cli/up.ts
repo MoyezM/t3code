@@ -431,6 +431,11 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
           Effect.catchTags({
             BootServicePrerequisiteError: (error) => Effect.succeed({ failed: error.message }),
             BootServiceUnsupportedError: (error) => Effect.succeed({ failed: error.message }),
+            // M3 Code publishes no t3 archive for the service, so offer `t3 serve` instead.
+            BootServiceCommandError: (error) =>
+              error.unpublished === true
+                ? Effect.succeed({ failed: error.message })
+                : Effect.fail(error),
           }),
           Effect.tapError(() => rollBack),
         );

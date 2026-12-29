@@ -86,9 +86,9 @@ Update M3 Code on the host machine ([Updating M3 Code](./updating.md)).
 
 After fixing a permanent error, restart the host (`t3 service restart` or restart `t3 serve`). If M3 Code stops when SSH disconnects, see [background-service troubleshooting](./background-service.md#troubleshooting).
 
-## Report a problem
+## Collect details
 
-Open an issue on [GitHub](https://github.com/pingdotgg/t3code/issues) with:
+To dig further, or to let an agent [triage the issue](./triage.md), gather:
 
 - **Copy diagnostics** from the environment's **Details**
 - Output of `t3 connect status` on the host

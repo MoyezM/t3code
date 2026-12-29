@@ -31,9 +31,9 @@
   "6602067105afef47": "本次启动 M3 Code 将使用 Windows 后端，并在下次启动应用时重试 WSL。",
   "1d2cdba7f33a334f": "WSL 后端无法启动",
   "4fb735e8dff2f3fe": "正在回退到 Windows 后端，以便打开 M3 Code。修复 WSL 发行版后，请在“设置 > 共享与访问”中重新启用 WSL 后端。",
-  "b2038f2521245c96": "另一个 M3 Code 服务器（例如后台服务）正在使用此数据目录，或此目录已配置旧版后台服务。请停止该服务器，或尝试 `t3 update`。如果旧版启动器无法更新，请运行 `t3 service uninstall`，并可使用当前 CLI 运行 `t3 service install` 重新安装。如果 `t3` 缺失或过旧，请使用 `npx t3@latest`，并在每条命令中通过 `--base-dir` 指定该服务的 T3 主目录。然后重新打开 M3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。",
-  "d0104d3ef4e648f3": [
-    "另一个 M3 Code 服务器（例如后台服务）正在使用此数据目录，或此目录已配置旧版后台服务。请停止该服务器，或尝试 `t3 update`。如果旧版启动器无法更新，请运行 `t3 service uninstall`，并可使用当前 CLI 运行 `t3 service install` 重新安装。如果 `t3` 缺失或过旧，请使用 `npx t3@latest`，并在每条命令中传入 `",
+  "286ce426edfe6e4e": "另一个 M3 Code 服务器（例如后台服务）正在使用此数据目录，或此目录已配置旧版后台服务。请停止该服务器，或尝试 `t3 update`。如果旧版启动器无法更新，请运行 `t3 service uninstall`，并可使用当前 CLI 运行 `t3 service install` 重新安装。如果 `t3` 缺失或过旧，请更新 M3 Code，并在每条命令中通过 `--base-dir` 指定该服务的 T3 主目录。然后重新打开 M3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。",
+  "1c9e8ae0169ded0f": [
+    "另一个 M3 Code 服务器（例如后台服务）正在使用此数据目录，或此目录已配置旧版后台服务。请停止该服务器，或尝试 `t3 update`。如果旧版启动器无法更新，请运行 `t3 service uninstall`，并可使用当前 CLI 运行 `t3 service install` 重新安装。如果 `t3` 缺失或过旧，请更新 M3 Code，并在每条命令中传入 `",
     ["flag"],
     "`。然后重新打开 M3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。"
   ],
