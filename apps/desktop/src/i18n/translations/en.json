@@ -31,9 +31,9 @@
   "6602067105afef47": "M3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "4fb735e8dff2f3fe": "Falling back to the Windows backend so M3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "b2038f2521245c96": "Another M3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen M3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "d0104d3ef4e648f3": [
-    "Another M3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+  "286ce426edfe6e4e": "Another M3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Update M3 Code if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen M3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "1c9e8ae0169ded0f": [
+    "Another M3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Update M3 Code if `t3` is missing or outdated, and pass `",
     ["flag"],
     "` to each command. Then reopen M3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],

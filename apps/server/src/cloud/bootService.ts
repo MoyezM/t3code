@@ -35,6 +35,7 @@ import {
 import {
   ensurePinnedRuntimeInstalled,
   launcherOwnsVersionsDir,
+  isUnpublishedRelease,
   pinnedRuntimePaths,
   pinnedRuntimeVersionsDir,
   type PinnedRuntimePaths,
@@ -776,10 +777,14 @@ export class BootServiceCommandError extends Schema.TaggedError<BootServiceComma
     exitCode: Schema.optional(Schema.Number),
     stdoutLength: Schema.optional(Schema.Number),
     stderrLength: Schema.optional(Schema.Number),
+    unpublished: Schema.optional(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
+    if (this.unpublished === true) {
+      return "The background service needs its own copy of t3, which M3 Code does not publish yet.";
+    }
     return this.exitCode === undefined
       ? `Background setup failed while ${this.step}.`
       : `Background setup failed while ${this.step} (exit code ${this.exitCode}).`;
@@ -1669,6 +1674,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               exitCode: error.exitCode,
               stdoutLength: error.stdoutLength,
               stderrLength: error.stderrLength,
+              unpublished: releaseBaseUrl === undefined && isUnpublishedRelease(error),
               cause: error,
             })
           : error,

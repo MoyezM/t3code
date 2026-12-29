@@ -2,6 +2,13 @@
 
 M3 Code clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, the sidebar update button and **Settings → Environments** handle updates.
 
+## Update the desktop app
+
+- **Windows and Linux (AppImage)**: The app downloads new releases and updates itself.
+- **macOS**: The builds are not signed, so the app cannot update itself. Download the new dmg from the [latest release](https://github.com/MoyezM/t3code/releases/latest) and replace the app.
+
+The `t3` command from the desktop app updates with it.
+
 ## Update everything at once
 
 On a machine that is always on (up about 22 hours a day for two of the last three days), the desktop app and the M3 Code background service download updates for their current track in advance. On other machines, such as laptops and new installs, updates download when you choose to update. Preparing an update leaves the app and server running. Choose when to install it, since restarting can interrupt work. Nightly builds can download several times a day. The desktop app also waits for you when Windows or NetworkManager marks the connection as metered.
@@ -13,6 +20,8 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 - Choose **Later** on the desktop restart countdown to restart when ready.
 
 ## Switch between Stable and Nightly
+
+M3 Code publishes only Stable releases. The Nightly track belongs to T3 Code, so stay on Stable. The rest of this section is for builds you make yourself.
 
 In the desktop app, change **Settings → About → Update track** to switch connected machines together.
 
@@ -29,12 +38,11 @@ In the desktop app, change **Settings → About → Update track** to switch con
 
 ## Update a connected server manually
 
-| Situation                           | Action                                                                                                |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Background service / desktop server | Click **Update server** in **Settings → Environments** (desktop hosts relaunch automatically).        |
-| Installed `t3` CLI                  | Run `t3 update <version>` on the host (then `t3 service restart` if you declined the restart prompt). |
-| `npx` server                        | Stop the server and relaunch with `npx t3@<version>` and your usual flags.                            |
-| Package manager (Nix, AUR)          | Update via your package manager.                                                                      |
+| Situation                 | Action                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| Desktop server            | Click **Update server** in **Settings → Environments**. The app relaunches by itself. |
+| `t3` from the desktop app | Update the desktop app on the host, then stop `t3 serve` and start it again.          |
+| Built from source         | Pull the newest `main`, build again and restart the server.                           |
 
 Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
 
@@ -47,10 +55,11 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command, and **Update all** at the top of **Providers** updates every provider that is behind on the environments you have selected. It leaves out environments you can only view and installations M3 Code can't update itself, and it is hidden while a project is selected.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
-- When a newer store release has been out for about half a day and your device has not installed it, the thread list shows **Update available**. Dismissing it hides that release; **Settings → About** keeps the link.
+- To update the Android test build, download the [APK](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk) again and install it over the old one.
 
 ## Troubleshooting
+
+> Steps below that use `t3 update` need a `t3` download that M3 Code does not publish yet. The command stops with a message and changes nothing.
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the T3 home directory.

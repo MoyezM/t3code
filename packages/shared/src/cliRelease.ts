@@ -1,9 +1,14 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import {
+  M3_CODE_DESKTOP_TAG_PREFIX,
+  M3_CODE_DOWNLOAD_URL,
+  M3_CODE_REPOSITORY,
+} from "./forkLinks.ts";
 import { compareSemverVersions } from "./semver.ts";
 
-const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
+const CLI_RELEASE_REPOSITORY = M3_CODE_REPOSITORY;
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
@@ -103,10 +108,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
-export function desktopDownloadPage(channel: "latest" | "nightly"): string {
-  return channel === "nightly"
-    ? "https://t3.codes/download?channel=nightly"
-    : "https://t3.codes/download";
+/** M3 Code publishes one track, so both channels lead to its newest release. */
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return M3_CODE_DOWNLOAD_URL;
 }
 
 /**
@@ -142,6 +146,10 @@ export function cliReleaseIndexPageUrl(page: number, pageSize = 100): string {
   return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=${pageSize}&page=${page}`;
 }
 
+const RELEASE_TAG = new RegExp(
+  `^(?:v|${M3_CODE_DESKTOP_TAG_PREFIX})(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)$`,
+);
+
 /** Draft assets are not publicly downloadable; include them only when authenticated. */
 export function newestCliReleaseVersion(
   releases: ReadonlyArray<{
@@ -153,7 +161,7 @@ export function newestCliReleaseVersion(
 ): string | undefined {
   for (const release of releases) {
     if (release.draft && options?.includeDrafts !== true) continue;
-    const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
+    const version = RELEASE_TAG.exec(release.tag_name)?.[1];
     if (version === undefined) continue;
     if (cliReleaseChannelOf(version) === channel) return version;
   }

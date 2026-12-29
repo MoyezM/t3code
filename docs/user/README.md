@@ -9,7 +9,9 @@ Welcome to M3 Code. This guide explains how M3 Code works, what you need before 
 
 ## How M3 Code works
 
-M3 Code is an open-source control plane for coding agents. It gives the coding agents already installed on your computer (or server) one fast, unified interface across **desktop**, **web** (`app.t3.codes` or local), and **mobile** (iOS and Android).
+M3 Code is an open-source control plane for coding agents. It gives the coding agents already installed on your computer (or server) one fast, unified interface across **desktop**, **web** (`app.t3.codes` or local), and **mobile** (an Android test build).
+
+M3 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). It is not affiliated with or endorsed by T3 Tools, Inc.
 
 ![Desktop, web, and phone clients connect to the M3 Code server on your host, which drives the coding agents installed there; agents talk directly to your provider](./images/how-it-works.svg)
 
@@ -35,7 +37,7 @@ M3 Code is an open-source control plane for coding agents. It gives the coding a
 1. **Install M3 Code** on the machine where your agents will run ([Install M3 Code](./install.md)).
 2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
 3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `t3 up` on the host or enable **T3 Connect** in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
+4. **Optional — connect your phone or another computer**: Enable **T3 Connect** or **Network access** in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
 
 ---
 
@@ -43,7 +45,7 @@ M3 Code is an open-source control plane for coding agents. It gives the coding a
 
 ### Getting started
 
-- [Install M3 Code](./install.md) — Desktop app, `t3` CLI, mobile app, WSL, and provider setup.
+- [Install M3 Code](./install.md) — Desktop app, the `t3` command, mobile app, WSL, and provider setup.
 - [Welcome page](./welcome-page.md) — First-run setup and importing existing Claude, Codex, and Pi sessions.
 - [FAQ](./faq.md) — Common questions on pricing, subscriptions, privacy, limits, and troubleshooting.
 - [Threads from older M3 Code versions](./thread-migration.md) — V1 → V2 database migration and recovery backups.
@@ -119,6 +121,6 @@ M3 Code is an open-source control plane for coding agents. It gives the coding a
 - [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `t3 trace`.
 - [CLI reference (`t3`)](./cli.md) — Complete overview of `t3` subcommands.
 - [Telemetry](./telemetry.md) — M3 Code sends no telemetry, usage data, crash reports or traces.
-- [Triage an issue](./triage.md) — Letting an agent investigate a M3 Code bug and draft an issue.
+- [Triage an issue](./triage.md) — Letting an agent investigate a M3 Code problem and write up what it finds.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
 - [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

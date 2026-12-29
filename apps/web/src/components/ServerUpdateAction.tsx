@@ -32,7 +32,7 @@ import { type M, mSource, msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 
 import { requestConfirmDialog } from "~/confirmDialog";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { serverEnvironment, updateOutdatedServer } from "~/state/server";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -40,7 +40,7 @@ import { useServerConfigs } from "~/state/entities";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { environmentPresentations } from "~/state/presentation";
 import { ManagedControl } from "./ManagedPolicy";
-import { manualServerUpdateCommand } from "~/versionSkew";
+import { ensureLocalApi } from "~/localApi";
 import { crossesReleaseTrack } from "@t3tools/shared/cliRelease";
 import { Button } from "./ui/button";
 import { toastManager } from "./ui/toast";
@@ -321,7 +321,6 @@ export function ServerUpdateAction({
   environmentId,
   serverLabel,
   selfUpdate,
-  installation,
   desktopAppUpdate = false,
   targetVersion,
   channel,
@@ -341,38 +340,6 @@ export function ServerUpdateAction({
   const canUpdate = useAtomValue(sessionStateAtom, canUpdateServer);
   const updatesDenial = managedUpdatesDenial(useManagedPolicy(environmentId), messages);
   const update = useServerUpdate();
-  const updatesInstall =
-    installation?.kind === "npm-global" || installation?.kind === "t3-launcher";
-  const { copyToClipboard } = useCopyToClipboard<{ command: string }>({
-    target: updatesInstall
-      ? {
-          target: "update command",
-          unavailableMessage: msg("Clipboard API is unavailable while copying update command."),
-          failureMessage: msg("Failed to copy update command to the clipboard."),
-        }
-      : {
-          target: "relaunch command",
-          unavailableMessage: msg("Clipboard API is unavailable while copying relaunch command."),
-          failureMessage: msg("Failed to copy relaunch command to the clipboard."),
-        },
-    onCopy: ({ command }) => {
-      toastManager.add({
-        type: "success",
-        title: updatesInstall ? gt`Update command copied` : gt`Relaunch command copied`,
-        description: updatesInstall
-          ? gt`Run \`${{ command }}\` on ${{ serverLabel }}, then restart t3 with your usual options.`
-          : gt`Stop t3 on ${{ serverLabel }}, then relaunch with \`${{ command }}\` using the same subcommand and options. This does not update an installed t3 command.`,
-      });
-    },
-    onError: (error) => {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not copy update command`,
-        description: thrownErrorMessage(error, messages) ?? error.message,
-      });
-    },
-  });
-
   const handleUpdate = async () => {
     if (
       !canUpdateServer(appAtomRegistry.get(sessionStateAtom)) ||
@@ -439,18 +406,14 @@ export function ServerUpdateAction({
     return <CrossTrackNote />;
   }
 
-  const manualCommand =
-    selfUpdate === null ? manualServerUpdateCommand(targetVersion, installation) : null;
-  const actionLabel =
-    manualCommand !== null
-      ? updatesInstall
-        ? gt`Copy update command`
-        : gt`Copy relaunch command`
-      : (label ?? gt({ context: "verb, updates the server" })`Update`);
-  const onClick =
-    manualCommand !== null
-      ? () => copyToClipboard(manualCommand, { command: manualCommand })
-      : () => void handleUpdate();
+  // This server cannot update itself, and M3 Code comes only as the desktop app.
+  const needsReinstall = selfUpdate === null;
+  const actionLabel = needsReinstall
+    ? gt`Get M3 Code`
+    : (label ?? gt({ context: "verb, updates the server" })`Update`);
+  const onClick = needsReinstall
+    ? () => void ensureLocalApi().shell.openExternal(DESKTOP_DOWNLOAD_URL)
+    : () => void handleUpdate();
 
   if (appearance === "icon") {
     return (
@@ -461,7 +424,7 @@ export function ServerUpdateAction({
             variant="ghost-muted"
             className={className}
             aria-label={gt`${{ action: actionLabel }} for ${{ serverLabel }}`}
-            disabled={manualCommand === null && !canUpdate}
+            disabled={!needsReinstall && !canUpdate}
             onClick={onClick}
           />
         }
@@ -477,7 +440,7 @@ export function ServerUpdateAction({
       size={size}
       variant={variant}
       className={className}
-      disabled={manualCommand === null && !canUpdate}
+      disabled={!needsReinstall && !canUpdate}
       onClick={onClick}
     >
       {actionLabel}

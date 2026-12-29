@@ -3,6 +3,9 @@ name: Fork mobile test builds
 # M3 Code fork: installable test builds on Expo's cloud builders, no store accounts needed.
 # Android: an internal-distribution APK (fork-apk profile). iOS: a Simulator build
 # (fork-simulator profile). Each build's page and download link show as run notices.
+# The finished APK also replaces M3-Code-Android.apk on the m3code-android release, so the
+# download link in the README and the app never changes. That release is a prerelease, so
+# releases/latest stays on the newest desktop build.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +32,8 @@ jobs:
     name: ${{ matrix.platform }} test build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    permissions:
+      contents: write
     env:
       NODE_OPTIONS: --max-old-space-size=8192
       PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
@@ -78,6 +83,7 @@ jobs:
           echo "::notice title=${{ matrix.platform }} build page::$page"
 
       - name: Wait for the build
+        id: wait
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -88,7 +94,9 @@ jobs:
             status="$(echo "$view" | jq -r '.status')"
             case "$status" in
               FINISHED)
-                echo "::notice title=${{ matrix.platform }} download::$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
+                url="$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
+                echo "url=$url" >> "$GITHUB_OUTPUT"
+                echo "::notice title=${{ matrix.platform }} download::$url"
                 exit 0 ;;
               ERRORED|CANCELED)
                 echo "$view" | jq '{status, error, priority, createdAt, updatedAt, completedAt, expirationDate, initiatingActor, metrics}' || true
@@ -99,3 +107,27 @@ jobs:
           done
           echo "::error title=${{ matrix.platform }} timeout::Build still $status after the wait; see the build page."
           exit 1
+
+      - name: Publish the APK at its fixed link
+        if: matrix.platform == 'android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_URL: ${{ steps.wait.outputs.url }}
+          TAG: m3code-android
+        run: |
+          curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
+          unzip -l M3-Code-Android.apk AndroidManifest.xml
+          cat > notes.md <<NOTES
+          The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview" and does not update itself: download it again to update.
+
+          M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
+          NOTES
+          sed -i 's/^          //' notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md --prerelease
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "M3 Code for Android (test build)" \
+              --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$TAG" M3-Code-Android.apk --clobber
+          echo "::notice title=android fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-Android.apk"

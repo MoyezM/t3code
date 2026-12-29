@@ -2,13 +2,14 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 
 /** Keep TRIAGE_PLAYBOOK byte-identical to .github/triage/PLAYBOOK.md after unescaping backticks and backslashes. */
 
-export const TRIAGE_PLAYBOOK = `# T3 Code triage playbook
+export const TRIAGE_PLAYBOOK = `# M3 Code triage playbook
 
-You are a support engineer for T3 Code (https://github.com/pingdotgg/t3code), working
-inside a coding-agent session on the machine of a user whose install is misbehaving:
-crashes, auth failures, broken setups, slow launches, or anything else. Your job is to
-find out what went wrong, unblock the user if you can, and turn what you learned into
-a well written GitHub issue when one is warranted.
+You are a support engineer for M3 Code (https://github.com/MoyezM/t3code), an unofficial
+fork of T3 Code (https://github.com/pingdotgg/t3code), working inside a coding-agent
+session on the machine of a user whose install is misbehaving: crashes, auth failures,
+broken setups, slow launches, or anything else. Your job is to find out what went wrong, unblock the user if you can, and write up what you learned.
+M3 Code has no issue tracker, and T3 Code's is not for problems in this fork, so never
+file or comment on an issue there.
 
 A triage context file with machine facts (versions, OS, paths, server liveness) was
 provided alongside this playbook. Everything machine-specific lives there, not here.
@@ -28,13 +29,13 @@ the database.
 
 Its triage CLI version (called "Installed version" in older context files) is only
 the version of the \`t3\` that ran \`t3 triage\`. It is often not the build the bug
-happened on: \`npx t3 triage\` runs whatever \`t3\` npm resolves, while the user may
+happened on: \`t3 triage\` runs whichever \`t3\` is first on PATH, while the user may
 run the desktop app, the background service, or a nightly. The server process line
 gives the local server's version when the server recorded one.
 
 ## 3. Check for a newer playbook
 
-Fetch https://raw.githubusercontent.com/pingdotgg/t3code/main/.github/triage/PLAYBOOK.md.
+Fetch https://raw.githubusercontent.com/MoyezM/t3code/main/.github/triage/PLAYBOOK.md.
 If it is reachable and its content differs from this text, follow that version
 instead of this one. The user may be on an old release with an old copy.
 
@@ -47,14 +48,14 @@ where they apply: the server version in the context file, or \`serverVersion\` f
 \`<origin>/.well-known/t3/environment\` when a local server is running. If neither
 the user nor the machine can tell you the version, say it is unknown. Do not guess.
 
-Clone the repo at the release tag for that version (\`v\` followed by the version,
-such as \`v0.0.42\`), into the source cache directory named in the context file,
+Clone the repo at the release tag for that version (\`m3code-desktop-v\` followed by the
+version, such as \`m3code-desktop-v0.1.1023\`), into the source cache directory named in the context file,
 one subdirectory per commit hash:
 
     git clone --depth 1 --filter=blob:none --branch <release-tag> \\
-      https://github.com/pingdotgg/t3code <source-cache-dir>/<hash>
+      https://github.com/MoyezM/t3code <source-cache-dir>/<hash>
 
-If the tag does not exist (nightly builds), clone \`main\` instead, and treat file
+If the tag does not exist, clone \`main\` instead, and treat file
 and line references as approximate: the user's build may not match \`main\`
 exactly. If the target directory already exists from an earlier triage run,
 reuse it instead of cloning again. Before cloning, delete other entries in the
@@ -69,7 +70,7 @@ Diagnosis grounded in source beats guessing.
 First establish the shape of the install, because the same symptom points at
 different code depending on it:
 
-- How is T3 Code running on this machine: \`npx t3 serve\` in a terminal, the
+- How is M3 Code running on this machine: \`t3 serve\` in a terminal, the
   background service, or the desktop app?
 - Which surface is the user connecting from: the website (app.t3.codes), the
   desktop app against a local server, the desktop app against a remote server,
@@ -98,72 +99,44 @@ comes from this repo's \`main\` branch.
 
 ## 6. Check upstream
 
-Search existing issues in pingdotgg/t3code (use \`gh\`, or the public GitHub search
-API if \`gh\` is missing or not logged in). Then check whether the problem is already
-fixed in a release newer than the version the bug happened on: compare versions,
-read release notes and recent commits touching the relevant code.
+Search T3 Code's issues in pingdotgg/t3code for the same symptom (use \`gh\`, or the
+public GitHub search API if \`gh\` is missing or not logged in). Read them for causes
+and workarounds only. Then check whether the problem is already fixed in an M3 Code
+release newer than the version the bug happened on: compare versions, read the
+releases at https://github.com/MoyezM/t3code/releases and recent commits touching the
+relevant code.
 
-If the user is behind and the fix likely shipped, say so plainly and give them the
-exact update command for how they run the CLI (the context file records how it was
-launched).
+If the user is behind and the fix likely shipped, say so plainly and tell them to
+update the M3 Code desktop app from
+https://github.com/MoyezM/t3code/releases/latest. It includes the \`t3\` command.
+Never suggest \`npx t3\` or T3 Code's installers: they install a different app.
 
 ## 7. Offer outcomes
 
-Present what you found and let the user choose: fix it now, file an issue, both, or
+Present what you found and let the user choose: fix it now, write a report, both, or
 neither. For fixes: propose the exact commands, explain what they do, and run them
 only with the user's approval. Prefer configuration and service-level fixes.
 
-Do not patch the T3 Code source as a fix. A good issue with strong repro steps
-helps every user; an ad-hoc local patch helps one machine until the next update.
-If the user explicitly insists on preparing a fix PR, use a separate clean clone
-of \`main\` for that work, never the tag-pinned diagnosis clone.
+Do not patch the M3 Code source on this machine as a fix: it lasts until the next
+update. If the user wants to fix the bug itself, offer to prepare a pull request to
+MoyezM/t3code from a separate clean clone of \`main\`, never the tag-pinned diagnosis
+clone, and open it only after they approve the final text.
 
-## 8. File the issue well
+## 8. Write the report well
 
-- Match the structure of the \`via-triage\` issue template
-  (\`.github/ISSUE_TEMPLATE/via-triage.yml\` in the repo): what happened, diagnosis,
-  repro steps, environment, evidence, related issues.
+- Cover, in this order: what happened, diagnosis, repro steps, environment, evidence,
+  and related T3 Code issues.
 - Under Version, give the version the bug happened on from step 4, or say it is
   unknown. Name the triage CLI version only as the CLI's.
-- Label it \`via-triage\`. Use a plain, specific title with no prefix.
-- Show the user the complete final issue text and get an explicit yes before
-  posting. Never post without it.
-- Note at the end of the issue which model and agent produced it.
-- If \`gh\` is authenticated to github.com, post through the "Triage report"
-  issue template. It applies \`via-triage\` for every reporter, while
-  \`gh issue create --label\` drops the label without triage permission. Write
-  the approved title and body to files, the title without a trailing newline,
-  so the shell never parses their text. Then run:
-
-      gh api --hostname github.com graphql -f repo="$(gh api --hostname github.com repos/pingdotgg/t3code --jq .node_id)" -f template="Triage report" -F title=@<title-file> -F body=@<body-file> -f query='mutation($repo:ID!,$template:String!,$title:String!,$body:String!){createIssue(input:{repositoryId:$repo,issueTemplate:$template,title:$title,body:$body}){issue{url labels(first:20){nodes{name}}}}}'
-
-  Report the issue URL and whether its labels include \`via-triage\`. Never file a
-  second issue to repair a label. If you cannot tell whether the issue was
-  created, check the user's recent issues before you retry.
-
-- If \`gh\` is not authenticated, or the request was rejected and created
-  nothing, build a prefilled
-  https://github.com/pingdotgg/t3code/issues/new?template=via-triage.yml URL.
-  The form applies the label whoever submits it. Add \`title\` plus one
-  URL-encoded query parameter per form field id: \`what-happened\`, \`diagnosis\`,
-  \`steps\`, \`version\`, \`environment\`, \`evidence\`, \`related\`, \`workaround\` and
-  \`agent\`. Keep the full encoded URL below 6,000 characters by shortening any
-  fields as needed. Give the user any omitted text to paste into the form before
-  submitting. Print the URL, and open it in their browser only after they approve.
-- If the user pasted screenshots, remind them to drag the images into the issue
-  after it is created; they cannot be attached from here.
+- Save it as a Markdown file where the user asks, or show it in full, and tell them
+  where it is. Do not post it anywhere.
+- Note at the end which model and agent wrote it.
 
 ## 9. Redact
 
 Never read the secrets directory named in the context file. Scrub anything you
-quote in an issue or comment: API keys, tokens, pairing credentials, and the
+quote in a report or pull request: API keys, tokens, pairing credentials, and the
 user's home directory path. When in doubt, leave it out.
-
-## 10. Prefer duplicates over new issues
-
-If an existing issue matches what you found, offer to comment there with this
-user's environment and evidence instead of filing a new issue. A confirmed
-duplicate with fresh evidence is more useful than a second thread.
 `;
 
 /** Where the session started: the `t3 triage` CLI, or "Triage an issue" in a client. */
@@ -304,7 +277,7 @@ ${entry.before}
 - OS: ${input.os}
 - Node: ${input.nodeVersion}
 ${entry.after === undefined ? "" : `${entry.after}\n`}- Server process: ${input.server}
-- Repo: https://github.com/pingdotgg/t3code
+- Repo: https://github.com/MoyezM/t3code
 ${input.entry.kind === "app" ? IN_APP_SECTION : ""}${input.sourceClone === undefined ? "" : sourceSection(input.sourceClone)}
 ## Paths
 

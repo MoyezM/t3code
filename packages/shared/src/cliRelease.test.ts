@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+import {
+  cliArchiveTarCommand,
+  cliReleaseAssetUrl,
+  cliReleaseDownloadBaseUrl,
+  cliReleaseIndexPageUrl,
+  desktopDownloadPage,
+  newestCliReleaseVersion,
+  parseChecksums,
+} from "./cliRelease.ts";
 
 describe("cliRelease", () => {
   it("parses sha256sum output including binary-mode markers", () => {
@@ -41,5 +49,27 @@ describe("cliRelease", () => {
     expect(newestCliReleaseVersion(releases, "nightly")).toBe("1.2.4-nightly.20260912.7");
     expect(newestCliReleaseVersion(releases, "stable")).toBe("1.2.3");
     expect(newestCliReleaseVersion([{ tag_name: "v1.2.3" }], "preview")).toBeUndefined();
+  });
+
+  it("reads versions from M3 Code's desktop release tags and skips its other releases", () => {
+    const releases = [
+      { tag_name: "m3code-weekly-2026-12-28" },
+      { tag_name: "m3code-android" },
+      { tag_name: "m3code-desktop-v0.1.1023" },
+    ];
+    expect(newestCliReleaseVersion(releases, "stable")).toBe("0.1.1023");
+    expect(newestCliReleaseVersion(releases, "nightly")).toBeUndefined();
+  });
+
+  it("never sends a download or release lookup upstream", () => {
+    for (const url of [
+      cliReleaseAssetUrl("0.1.1023", "SHA256SUMS"),
+      cliReleaseDownloadBaseUrl("0.1.1023"),
+      cliReleaseIndexPageUrl(1),
+      desktopDownloadPage("latest"),
+      desktopDownloadPage("nightly"),
+    ]) {
+      expect(url).toContain("/MoyezM/t3code/releases");
+    }
   });
 });

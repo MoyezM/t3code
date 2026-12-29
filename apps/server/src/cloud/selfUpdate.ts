@@ -29,6 +29,7 @@ import {
   cliReleaseChannelOf,
   crossesReleaseTrack,
 } from "@t3tools/shared/cliRelease";
+import { M3_CODE_NO_CLI_DOWNLOAD } from "@t3tools/shared/forkLinks";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -279,6 +280,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           if (mirror !== undefined && isUnpublishedRelease(error)) {
             return failWith(
               `${mirror.organization}'s update mirror has no t3@${targetVersion} for this machine.`,
+              error,
+            );
+          }
+          if (releaseBaseUrl === undefined && isUnpublishedRelease(error)) {
+            return failWith(
+              `t3@${targetVersion} cannot be downloaded. ${M3_CODE_NO_CLI_DOWNLOAD}`,
               error,
             );
           }

@@ -144,7 +144,7 @@ it.layer(
     readonly label: string;
     readonly installed: boolean;
     readonly status?: Partial<BootService.BootServiceStatus>;
-    readonly installFails?: boolean;
+    readonly installFails?: boolean | "unpublished";
     readonly restartFails?: boolean;
     readonly fails?: boolean;
     readonly reportStatus?: boolean;
@@ -185,6 +185,17 @@ it.layer(
       env: "",
       args: ["--lan"],
       installs: 1,
+      restarts: 0,
+      envAfter: "T3CODE_LAN=true\n",
+    },
+    {
+      label: "without a t3 archive to download, remote access runs through t3 serve",
+      prints: ["M3 Code does not publish yet", "Keep this command running:", "t3 serve"],
+      installed: false,
+      installFails: "unpublished",
+      env: "",
+      args: ["--lan"],
+      installs: 0,
       restarts: 0,
       envAfter: "T3CODE_LAN=true\n",
     },
@@ -282,19 +293,26 @@ it.layer(
                   baseDir,
                 }),
               )
-            : input.installFails === true
+            : input.installFails === "unpublished"
               ? Effect.fail(
-                  new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
+                  new BootService.BootServiceCommandError({
+                    step: "installing",
+                    unpublished: true,
+                  }),
                 )
-              : Effect.sync(() => {
-                  installs++;
-                  return {
-                    program: ["t3"],
-                    baseDir,
-                    unitPath: status.unitPath,
-                    logPath: status.logPath,
-                  };
-                }),
+              : input.installFails === true
+                ? Effect.fail(
+                    new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
+                  )
+                : Effect.sync(() => {
+                    installs++;
+                    return {
+                      program: ["t3"],
+                      baseDir,
+                      unitPath: status.unitPath,
+                      logPath: status.logPath,
+                    };
+                  }),
         uninstall: Effect.succeed(false),
       });
 

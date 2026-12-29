@@ -1,5 +1,9 @@
 # Security
 
+> M3 Code is an unofficial fork of T3 Code. T3 Tools, Inc. does not maintain it. Report a problem here
+> only if it also happens in T3 Code itself. A problem found only in M3 Code can go in a pull request
+> to [MoyezM/t3code](https://github.com/MoyezM/t3code/pulls).
+
 Report vulnerabilities to [security@t3.codes](mailto:security@t3.codes). The
 [security policy](.github/SECURITY.md) covers disclosure and safe harbor.
 

@@ -14,20 +14,14 @@ type SessionResult = AsyncResult.AsyncResult<AuthSessionState, Error>;
 const testState = vi.hoisted(() => ({
   updateServer: vi.fn(),
   toast: vi.fn(),
-  clipboard: vi.fn(),
+  openExternal: vi.fn(),
   sessionAtom: null as unknown,
   serverVersions: new Map<string, string>(),
 }));
 
-vi.mock(import("~/hooks/useCopyToClipboard"), async (original) => ({
+vi.mock(import("~/localApi"), async (original) => ({
   ...(await original()),
-  useCopyToClipboard: ((options: { onCopy: (context: { command: string }) => void }) => ({
-    copyToClipboard: (command: string, context: { command: string }) => {
-      testState.clipboard(command);
-      options.onCopy(context);
-    },
-    isCopied: false,
-  })) as never,
+  ensureLocalApi: (() => ({ shell: { openExternal: testState.openExternal } })) as never,
 }));
 vi.mock(import("~/state/session"), async (original) => {
   const actual = await original();
@@ -96,7 +90,7 @@ function setSession(session: SessionResult) {
 function setup(): Disposable {
   testState.updateServer.mockReset();
   testState.toast.mockReset();
-  testState.clipboard.mockReset();
+  testState.openExternal.mockReset();
   testState.serverVersions.clear();
   sessionAtom = Atom.make<SessionResult>(AsyncResult.success(currentSession));
   testState.sessionAtom = sessionAtom;
@@ -134,6 +128,16 @@ function renderAction(props: Partial<Parameters<typeof ServerUpdateAction>[0]> =
 }
 
 describe("ServerUpdateAction", () => {
+  it("sends servers that cannot update themselves to the M3 Code download", async () => {
+    using _state = setup();
+    await using screen = await renderAction({ selfUpdate: null });
+    await click(screen, "Get M3 Code");
+    expect(testState.openExternal).toHaveBeenCalledWith(
+      "https://github.com/MoyezM/t3code/releases/latest",
+    );
+    expect(testState.updateServer).not.toHaveBeenCalled();
+  });
+
   it.each([
     { serverUpdateScope: undefined, scopes: ["orchestration:operate"], allowed: true },
     {
