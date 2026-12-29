@@ -43,7 +43,19 @@ function verify(archive, fork, workflow = "t3-archive.yml") {
   }
 }
 
+// M3 Code fork: archives upstream committed before it added this check (react-native-screens
+// t3.65, Dec 28 2026). A sync merge diffs them against fork main, and nobody
+// signed them, so accept them by their exact SHA-256.
+const FORK_PREDATES_CHECK = new Set([
+  "78cb4103ec3161b4c067e5832660b6dc296bc2f53ced9e679d081ceb485766db",
+]);
+
 function problemWith(archive) {
+  const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
+  if (FORK_PREDATES_CHECK.has(digest)) {
+    console.log(`${archive}: committed upstream before the archive check (fork allowlist)`);
+    return null;
+  }
   const fork =
     /^apps\/[^/]+\/deps\/[^/]+\.tgz$/.test(archive) &&
     FORKS[readJson(archive, "package.json").name];
