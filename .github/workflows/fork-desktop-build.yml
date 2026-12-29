@@ -460,10 +460,29 @@ jobs:
           These builds are not signed. On macOS, right-click the app and choose Open (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code.app"\`). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES
           sed -i 's/^          //' notes.md
-          gh release create "$tag" assets/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "M3 Code desktop ${VERSION}" \
-            --notes-file notes.md \
-            --latest
+          # GitHub's release API sometimes answers 5xx, so try up to 5 times. gh
+          # publishes only after every asset is uploaded: a published release is
+          # complete, and a leftover draft is deleted before the next try.
+          published() {
+            [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == false ]]
+          }
+          for attempt in 1 2 3 4 5; do
+            if gh release create "$tag" assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "M3 Code desktop ${VERSION}" \
+              --notes-file notes.md \
+              --latest; then
+              break
+            fi
+            if published; then break; fi
+            if (( attempt == 5 )); then
+              echo "::error::Could not create release ${tag} after ${attempt} tries"
+              exit 1
+            fi
+            echo "::warning::Creating release ${tag} failed (try ${attempt}); trying again."
+            sleep $(( attempt * 20 ))
+            if published; then break; fi
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes || true
+          done
           echo "::notice title=Release::https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
