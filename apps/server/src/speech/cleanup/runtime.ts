@@ -1,15 +1,14 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- the ONNX worker thread and its deadlines live outside the Effect runtime, like native.ts.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import * as NodeWorkerThreads from "node:worker_threads";
 
 import { atomize, modelWords } from "./atoms.ts";
 import { type Bpe, loadBpe, type Window } from "./bpe.ts";
 import { type Asr, type Config, OUTPUTS, parseConfig, WIDTHS } from "./config.ts";
 import { decodeLine, type Logits } from "./decode.ts";
+import { startInferenceWorker } from "./inferenceWorker.ts";
 import { ProtectedTerms } from "./safety.ts";
 import { splitWhitespace } from "./text.ts";
-import { rawAsset } from "../../rawAsset.ts";
 
 export const TOKENIZER = "tokenizer.json";
 export const RUNTIME = "runtime.json";
@@ -22,9 +21,6 @@ const WARM_MS = 350;
 const PER_WINDOW_MS = 250;
 const MAX_WAIT_MS = 1_000;
 const STALLED_MS = 10_000;
-
-// Inference runs on its own thread so a 100 ms window never blocks the server's event loop.
-const workerEntry = rawAsset("speech/cleanup/inference.raw.cjs");
 
 type Head = { readonly dims: ReadonlyArray<number>; readonly data: Float32Array };
 type WorkerReply =
@@ -88,9 +84,10 @@ export async function loadCleanupTagger(
     }
   lifetime.signal?.throwIfAborted();
 
-  const worker = new NodeWorkerThreads.Worker(workerEntry, {
-    eval: true,
-    workerData: { baseUrl, modelPath: NodePath.join(folder, MODEL), outputs: OUTPUTS },
+  const worker = startInferenceWorker({
+    baseUrl,
+    modelPath: NodePath.join(folder, MODEL),
+    outputs: OUTPUTS,
   });
   const pending = new Map<number, ReturnType<typeof Promise.withResolvers<ReadonlyArray<Head>>>>();
   let nextId = 0;
