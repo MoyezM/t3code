@@ -393,6 +393,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("gives another fork's unsigned Mac build no feed", () =>
+    createBuildConfig("mac", "dmg", "0.0.33", false, false, undefined, undefined).pipe(
+      Effect.map((config) => assert.isNull(config.publish)),
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "alice/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
   it.effect("packages every platform with Node inspector flags off and run-as-Node left on", () =>
     Effect.gen(function* () {
       const fuses = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
