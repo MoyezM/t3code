@@ -347,8 +347,10 @@ const make = Effect.gen(function* () {
           const [stored] = yield* sql<{ readonly sent: number; readonly trace: string | null }>`
             SELECT sent, trace FROM agent_feedback WHERE id = ${card.reportId}`;
           if (stored !== undefined) {
-            if (stored.sent !== 1) return yield* settle("cancelled");
-            return yield* settle("sent", yield* decodeTrace(stored.trace));
+            return yield* settle(
+              stored.sent === 1 ? "sent" : "cancelled",
+              yield* decodeTrace(stored.trace),
+            );
           }
           if (input.answer === "decline") return yield* settle("declined");
 
@@ -370,15 +372,15 @@ const make = Effect.gen(function* () {
             Effect.catchTags({ FeedbackOffError: () => Effect.succeed(true) }),
           );
           if (off) {
-            yield* settle("cancelled");
+            yield* settle("declined");
             return yield* fail("feedback_off");
           }
           const sent = yield* deliver(
             report,
             run === undefined ? {} : providerDimensions(providerList, run.modelSelection),
           );
-          // Telemetry off keeps the report on this machine, so the card says not sent.
-          yield* sent ? settle("sent", trace) : settle("cancelled");
+          // M3 Code fork: always "cancelled", which its clients show as saved and not sent.
+          yield* settle(sent ? "sent" : "cancelled", trace);
         }),
       )
       .pipe(

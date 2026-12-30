@@ -961,16 +961,16 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly label: string;
   readonly description: string;
 }> = [
-  { mode: "off", label: msg("Off"), description: msg("Agents send no feedback to the T3 team.") },
+  { mode: "off", label: msg("Off"), description: msg("Agents save no feedback reports.") },
   {
     mode: "on-request",
     label: msg("When I ask"),
-    description: msg("When you ask, you see a short report and send it if you approve."),
+    description: msg("When you ask, you see a short report and save it if you approve."),
   },
   {
     mode: "auto",
     label: msg("Automatic"),
-    description: msg("Agents also report M3 Code problems they hit on their own."),
+    description: msg("Agents also save reports of M3 Code problems they hit on their own."),
   },
 ];
 
@@ -1031,9 +1031,11 @@ function AgentFeedbackSection({
       })}
       <Text className="px-2 text-sm text-foreground-muted">
         <T>
-          Reports go to the T3 team. A report you ask for is shown to you first in a card, with an
-          outline of recent turns. Turn on Include the conversation there to add the messages of the
-          turns the report is about.
+          M3 Code saves reports on the computer it runs on and sends them to no one. A report you
+          ask for is shown to you first in a card, with an outline of recent turns. Turn on Include
+          the conversation there to add the messages of the turns the report is about. To read saved
+          reports, run t3 feedback list on that computer. If you connect to a computer running T3
+          Code, it may also send reports to T3 Code's developers.
         </T>
       </Text>
     </View>

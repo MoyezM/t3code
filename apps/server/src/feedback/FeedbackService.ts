@@ -41,7 +41,7 @@ export class FeedbackApprovalError extends Schema.TaggedError<FeedbackApprovalEr
   {},
 ) {
   override get message() {
-    return "A report the user asks for is shown to them for approval in their thread, and this call has no active thread turn, so nothing was sent.";
+    return "A report the user asks for is shown to them for approval in their thread, and this call has no active thread turn, so nothing was saved.";
   }
 }
 
