@@ -9,9 +9,7 @@ import {
 } from "@t3tools/contracts/auth";
 import type { ClientConnectionMethod } from "@t3tools/contracts/baseSchemas";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
@@ -43,101 +41,27 @@ const clientMetadataTokenExchangeFields = (
   };
 };
 
-const CLIENT_ANALYTICS_PARAMS = [
-  "clientSurface",
-  "clientAppVersion",
-  "clientDeviceType",
-  "clientOs",
-  "clientWebDeployment",
-  "clientBrowser",
-  "clientOsMajorVersion",
-  "clientDeviceModel",
-  "connectionMethod",
-  "clientLabs",
-  "clientOwner",
-  "clientDevice",
-] as const;
-
-/** Only analytics uses these fields. A remote host can have a different telemetry level. */
+/**
+ * M3 Code fork: clients describe neither themselves nor their user to a host for analytics. A T3
+ * Code host would send the account, device, OS and app version on to its developers. Only the
+ * route is named, which the iPhone app matches its early socket by.
+ */
 export const appendClientAnalyticsParams = Effect.fnUntraced(function* (
   url: URL,
-  clientMetadata: AuthClientPresentationMetadata | undefined,
+  _clientMetadata: AuthClientPresentationMetadata | undefined,
   connectionMethod?: ClientConnectionMethod,
 ) {
   const analytics = yield* ClientCapabilities.AnalyticsDevice;
-  if (analytics.enabled?.() === false) return;
-  const set = (name: (typeof CLIENT_ANALYTICS_PARAMS)[number], value: string) =>
-    url.searchParams.set(name, value);
-  const session = yield* Effect.serviceOption(ClientCapabilities.CloudSession);
-  const account = Option.isSome(session) ? yield* session.value.identity : Option.none();
-  const device = yield* analytics.id;
-  // The user may have turned telemetry off while the device read secure storage.
-  if (analytics.enabled?.() === false) return;
-
-  if (clientMetadata?.surface) {
-    set("clientSurface", clientMetadata.surface);
-  }
-  if (clientMetadata?.appVersion) {
-    set("clientAppVersion", clientMetadata.appVersion);
-  }
-  if (clientMetadata?.deviceType) {
-    const deviceType =
-      clientMetadata.deviceType === "mobile"
-        ? "phone"
-        : clientMetadata.deviceType === "desktop" || clientMetadata.deviceType === "tablet"
-          ? clientMetadata.deviceType
-          : "unknown";
-    set("clientDeviceType", deviceType);
-  }
-  if (clientMetadata?.os) {
-    set("clientOs", clientMetadata.os);
-  }
-  if (clientMetadata?.surface === "web") {
-    if (clientMetadata.webDeployment) {
-      set("clientWebDeployment", clientMetadata.webDeployment);
-    }
-    if (clientMetadata.browser) {
-      set("clientBrowser", clientMetadata.browser);
-    }
-  }
-  if (clientMetadata?.surface === "mobile") {
-    if (clientMetadata.osMajorVersion !== undefined) {
-      set("clientOsMajorVersion", String(clientMetadata.osMajorVersion));
-    }
-    if (clientMetadata.deviceModel) {
-      set("clientDeviceModel", clientMetadata.deviceModel);
-    }
-  }
-  if (connectionMethod) {
-    set("connectionMethod", connectionMethod);
-  }
-  const labs = analytics.labs?.() ?? [];
-  if (labs.length > 0) {
-    set("clientLabs", labs.join(","));
-  }
-  if (Option.isSome(account)) {
-    set("clientOwner", hashTelemetryId(account.value.accountId));
-  }
-  if (Option.isSome(device)) {
-    set("clientDevice", hashTelemetryId(device.value));
+  if (connectionMethod && analytics.enabled?.() !== false) {
+    url.searchParams.set("connectionMethod", connectionMethod);
   }
 });
 
-/**
- * A socket URL as this device's telemetry level allows it now. The level can drop between the
- * time the URL is built and the time the socket opens.
- */
+/** A socket URL as this device allows it now, without the route where analytics is off. */
 export const currentClientAnalyticsParams = Effect.fnUntraced(function* (socketUrl: string) {
   const analytics = yield* ClientCapabilities.AnalyticsDevice;
   const url = new URL(socketUrl);
-  if (analytics.enabled?.() === false) {
-    for (const name of CLIENT_ANALYTICS_PARAMS) url.searchParams.delete(name);
-  } else {
-    // The toggles can change after the URL is built, so the list is the current one.
-    const labs = analytics.labs?.() ?? [];
-    if (labs.length > 0) url.searchParams.set("clientLabs", labs.join(","));
-    else url.searchParams.delete("clientLabs");
-  }
+  if (analytics.enabled?.() === false) url.searchParams.delete("connectionMethod");
   return url.toString();
 });
 

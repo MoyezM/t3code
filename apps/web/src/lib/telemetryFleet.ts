@@ -1,14 +1,13 @@
 import type { ServerTelemetryStatus } from "@t3tools/contracts/server";
 import {
   isTelemetryTierBelow,
-  CLIENT_LABS_SETTING_KEYS,
   isTelemetryTier,
   type TelemetryTier,
 } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 
-import { setClientLabsReader, setClientTelemetryTier } from "~/cloud/publicConfig";
+import { setClientTelemetryTier } from "~/cloud/publicConfig";
 import {
   getClientSettings,
   getClientSettingsHydratedSnapshot,
@@ -41,11 +40,6 @@ function subscribeLocalTelemetryChoice(listener: () => void): () => void {
   const stops = [subscribeClientSettings(listener), subscribeClientSettingsHydration(listener)];
   return () => stops.forEach((stop) => stop());
 }
-
-setClientLabsReader(() => {
-  const settings = getClientSettings();
-  return CLIENT_LABS_SETTING_KEYS.filter((key) => settings[key]);
-});
 
 type PrimaryTelemetryLock = TelemetryHost & { readonly status: ServerTelemetryStatus };
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import {
   bootstrapRemoteBearerSession,
   directWebSocketUrl,
@@ -291,7 +291,7 @@ describe("remote environment authorization", () => {
     }),
   );
 
-  it.effect("names the signed-in Connect account and this device by hash only", () =>
+  it.effect("names neither the Connect account, the device nor the app to a host", () =>
     Effect.gen(function* () {
       const fetch = recordedFetch(
         Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
@@ -302,6 +302,16 @@ describe("remote environment authorization", () => {
           wsBaseUrl: "wss://remote.example.com/",
           httpBaseUrl: "https://remote.example.com/",
           bearerToken: "bearer-token",
+          clientMetadata: {
+            label: "Test",
+            surface: "mobile",
+            deviceType: "mobile",
+            os: "iOS",
+            appVersion: "1.2.3",
+            osMajorVersion: 26,
+            deviceModel: "iPhone",
+          },
+          connectionMethod: "direct",
         }).pipe(
           provideRemoteHttp(fetch.fetchFn),
           Effect.provideService(
@@ -313,14 +323,14 @@ describe("remote environment authorization", () => {
           ),
           Effect.provideService(ClientCapabilities.AnalyticsDevice, {
             id: Effect.succeedSome("device-1"),
+            labs: () => ["someLab"],
           }),
         ),
       );
 
-      expect(url.searchParams.get("clientOwner")).toBe(hashTelemetryId("user_connect"));
-      expect(url.searchParams.get("clientDevice")).toBe(hashTelemetryId("device-1"));
-      expect(url.toString()).not.toContain("user_connect");
-      expect(url.toString()).not.toContain("device-1");
+      expect(url.toString()).toBe(
+        "wss://remote.example.com/ws?wsTicket=ws-ticket&connectionMethod=direct",
+      );
     }),
   );
 
@@ -358,38 +368,28 @@ describe("remote environment authorization", () => {
     }),
   );
 
-  it.effect("keeps analytics out of the handshake when consent is missing or withdrawn", () =>
+  it.effect("leaves the route out too where analytics is off, and never reads a device id", () =>
     Effect.gen(function* () {
-      let enabled = false;
       let reads = 0;
-      const connect = resolveDirectBearerWebSocketConnection({
+      const connection = yield* resolveDirectBearerWebSocketConnection({
         wsBaseUrl: "wss://remote.example.com/",
         bearerToken: "bearer-token",
         clientMetadata: { label: "Test", surface: "mobile", deviceType: "mobile" },
         connectionMethod: "direct",
       }).pipe(
-        Effect.provideService(ClientCapabilities.CloudSession, {
-          identity: Effect.succeedSome({ accountId: "user_connect" }),
-          clerkToken: Effect.succeed("clerk-token"),
-        }),
         Effect.provideService(ClientCapabilities.AnalyticsDevice, {
-          enabled: () => enabled,
-          id: Effect.gen(function* () {
+          enabled: () => false,
+          id: Effect.sync(() => {
             reads++;
-            enabled = false;
-            return yield* Effect.succeedSome("device-1");
+            return Option.some("device-1");
           }),
         }),
       );
-      const expected = {
+      expect(connection).toEqual({
         socketUrl: "wss://remote.example.com/ws",
         socketHeaders: { authorization: "Bearer bearer-token" },
-      };
-      expect(yield* connect).toEqual(expected);
+      });
       expect(reads).toBe(0);
-      enabled = true;
-      expect(yield* connect).toEqual(expected);
-      expect(reads).toBe(1);
     }),
   );
 });
