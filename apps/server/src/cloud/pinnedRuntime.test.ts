@@ -8,6 +8,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
@@ -461,6 +464,104 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.deepEqual(installed, finalPaths);
       assert.isTrue(yield* fs.exists(finalPaths.entryPath));
       assert.equal(yield* fs.readFileString(finalPaths.sentinelPath), `${version}\n`);
+    }),
+  );
+
+  it.effect("waits for a program that briefly holds the new runtime open on Windows", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const locked = PlatformError.systemError({
+        _tag: "PermissionDenied",
+        module: "FileSystem",
+        method: "rename",
+        cause: Object.assign(new Error("EPERM"), { code: "EPERM" }),
+      });
+      const install = Effect.fnUntraced(function* (
+        platform: "win32" | "linux",
+        failures: number,
+        waits: number,
+        onRename: (target: string) => Effect.Effect<void> = () => Effect.void,
+      ) {
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-lock-" });
+        const fileName = platform === "win32" ? `t3-${version}-win32-x64.zip` : archiveName;
+        const executable = platform === "win32" ? "t3.exe" : "t3";
+        let attempts = 0;
+        // Each lookup of the published version is the last step before a retry's wait.
+        const lookups = yield* Queue.unbounded<void>();
+        const fiber = yield* ensurePinnedRuntimeInstalled({
+          baseDir,
+          version,
+          fs: {
+            ...fs,
+            exists: (target) =>
+              fs
+                .exists(target)
+                .pipe(
+                  Effect.tap(() => (attempts > 0 ? Queue.offer(lookups, undefined) : Effect.void)),
+                ),
+            rename: (from, to) =>
+              Effect.suspend(() =>
+                ++attempts <= failures
+                  ? onRename(to).pipe(Effect.andThen(Effect.fail(locked)))
+                  : fs.rename(from, to),
+              ),
+          },
+          path,
+          platform,
+          arch: "x64",
+          httpClient: releaseHttpClient(`${yield* archiveHex(archiveBytes)}  ${fileName}\n`),
+          runner: ProcessRunner.ProcessRunner.of({
+            run: (command) =>
+              fs
+                .writeFileString(
+                  path.join(command.args[command.args.indexOf("-C") + 1] ?? "", executable),
+                  "",
+                )
+                .pipe(
+                  Effect.orDie,
+                  Effect.as({
+                    stdout: "",
+                    stderr: "",
+                    code: ChildProcessSpawner.ExitCode(0),
+                    timedOut: false,
+                    stdoutTruncated: false,
+                    stderrTruncated: false,
+                    stdoutInvalidUtf8: false,
+                    stderrInvalidUtf8: false,
+                  }),
+                ),
+          }),
+          validate: () => Effect.void,
+        }).pipe(Effect.result, Effect.forkChild);
+        for (let wait = 0; wait < waits; wait += 1) {
+          yield* Queue.take(lookups);
+          yield* TestClock.adjust(Duration.millis(250));
+        }
+        return { result: yield* Fiber.join(fiber), attempts };
+      });
+
+      const brief = yield* install("win32", 3, 3);
+      assert.isTrue(Result.isSuccess(brief.result));
+      assert.equal(brief.attempts, 4);
+
+      const held = yield* install("win32", Infinity, 120);
+      assert.isTrue(Result.isFailure(held.result));
+      assert.equal(held.attempts, 121);
+
+      const elsewhere = yield* install("linux", 1, 0);
+      assert.isTrue(Result.isFailure(elsewhere.result));
+      assert.equal(elsewhere.attempts, 1);
+
+      const publish = (target: string) =>
+        Effect.all([
+          fs.makeDirectory(target, { recursive: true }),
+          fs.writeFileString(path.join(target, "t3.exe"), ""),
+          fs.writeFileString(path.join(target, ".install-complete"), `${version}\n`),
+        ]).pipe(Effect.orDie, Effect.asVoid);
+      const concurrent = yield* install("win32", Infinity, 0, publish);
+      assert.isTrue(Result.isSuccess(concurrent.result));
+      assert.equal(concurrent.attempts, 1);
     }),
   );
 

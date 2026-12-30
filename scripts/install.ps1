@@ -232,10 +232,27 @@ if ((Test-Path -LiteralPath (Join-Path $targetDir "t3.exe") -PathType Leaf) -and
     if ($LASTEXITCODE -ne 0) { Fail "the downloaded executable does not run" }
     Set-Content -Path (Join-Path $staging ".install-complete") -Value $version -NoNewline
 
-    if (Test-Path $targetDir) { Remove-Item $targetDir -Recurse -Force }
-    Move-Item $staging $targetDir
+    # Another program, such as a virus scan, can briefly hold t3.exe open. Wait up to 30 s each for
+    # the old folder and the new one. Move-Item would fall back to moving file by file and leave a
+    # split install, so rename the folder in one step.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (Test-Path -LiteralPath $targetDir) {
+      try { Remove-Item -LiteralPath $targetDir -Recurse -Force }
+      catch { if ($clock.Elapsed.TotalSeconds -ge 30) { throw } Start-Sleep -Milliseconds 250 }
+    }
+    $clock.Restart()
+    while ($true) {
+      try { [System.IO.Directory]::Move($staging, $targetDir); break }
+      catch {
+        if ($clock.Elapsed.TotalSeconds -ge 30 -or (Test-Path -LiteralPath $targetDir)) {
+          Fail "could not move $version into place: $($_.Exception.GetBaseException().Message) Another program may have its files open. Run this again."
+        }
+        Start-Sleep -Milliseconds 250
+      }
+    }
   } catch {
-    if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+    # Files still held stay behind; they must not hide the error above.
+    if (Test-Path $staging) { Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue }
     throw
   }
 }

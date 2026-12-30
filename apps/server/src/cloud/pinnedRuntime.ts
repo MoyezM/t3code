@@ -30,6 +30,7 @@ import {
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
 
+import { isWindowsRenameLock } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
@@ -52,6 +53,9 @@ const PINNED_RUNTIME_DOWNLOAD_STALL_TIMEOUT = Duration.minutes(1);
 const PINNED_RUNTIME_DOWNLOAD_RATE_WINDOW_MILLIS = Duration.toMillis(Duration.seconds(60));
 const PINNED_RUNTIME_DOWNLOAD_MINIMUM_BYTES_PER_WINDOW = 3 * 1024 * 1024;
 const TRICKLE_DESCRIPTION = "download stayed below the minimum throughput";
+// A virus scan can hold the executable that validation just ran; wait up to about 30 seconds.
+const PINNED_RUNTIME_LOCKED_RENAME_RETRIES = 120;
+const PINNED_RUNTIME_LOCKED_RENAME_DELAY = Duration.millis(250);
 const PINNED_RUNTIME_ARCHIVE_FILE = "t3-runtime-archive";
 // Separate layers share one install lock across this process.
 const pinnedRuntimeInstallLock = Semaphore.makeUnsafe(1);
@@ -678,6 +682,19 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
         ),
       );
     const published = yield* fs.rename(stagingDir, paths.versionDir).pipe(
+      Effect.uninterruptible,
+      Effect.retry({
+        times: PINNED_RUNTIME_LOCKED_RENAME_RETRIES,
+        schedule: Schedule.spaced(PINNED_RUNTIME_LOCKED_RENAME_DELAY),
+        // Another process publishing this version also fails the rename; handle that at once below.
+        while: (error) =>
+          input.platform === "win32" && isWindowsRenameLock(error)
+            ? fs.exists(paths.versionDir).pipe(
+                Effect.map((exists) => !exists),
+                Effect.orElseSucceed(() => false),
+              )
+            : Effect.succeed(false),
+      }),
       Effect.as(true),
       Effect.catch((cause) =>
         Effect.all([
