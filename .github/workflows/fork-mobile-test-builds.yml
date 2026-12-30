@@ -59,6 +59,15 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
           packager: npm
 
+      # The app compares this number with the published APK's to say when a newer one is out.
+      # The build runs on Expo's machines, so the number travels in the build profile.
+      - name: Number the APK
+        if: matrix.platform == 'android'
+        working-directory: apps/mobile
+        run: |
+          jq --arg build "$GITHUB_RUN_NUMBER" '.build["fork-apk"].env.M3CODE_APK_BUILD = $build' eas.json > eas.next.json
+          mv eas.next.json eas.json
+
       - name: Start the build
         id: start
         working-directory: apps/mobile
@@ -116,9 +125,9 @@ jobs:
           TAG: m3code-android
         run: |
           curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
-          unzip -l M3-Code-Android.apk AndroidManifest.xml
+          node .github/scripts/check-phone-apk.cjs M3-Code-Android.apk
           cat > notes.md <<NOTES
-          The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview" and does not update itself: download it again to update.
+          The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview". The app says when a newer build is here, and tapping Update downloads it: open the file to install it over the old one. It sends no usage reports to Google and no phone id to Expo.
 
           M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
           NOTES
@@ -130,4 +139,7 @@ jobs:
               --notes-file notes.md --prerelease --latest=false
           fi
           gh release upload "$TAG" M3-Code-Android.apk --clobber
+          # After the APK, so the app never announces a build that is not here yet.
+          jq -n --argjson build "$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" '{$build, $commit}' > M3-Code-Android.json
+          gh release upload "$TAG" M3-Code-Android.json --clobber
           echo "::notice title=android fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-Android.apk"

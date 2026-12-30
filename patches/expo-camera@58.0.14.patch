@@ -1,7 +1,65 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index af8f08365af6f37dfbb63ad0a25cfe93655cf4bd..848ff1706764075d63cec26b6205faff8507bfad 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -45,3 +45,6 @@ dependencies {
+ 
+-  def barcodeDependencyConfiguration = isBarcodeScannerEnabled ? "implementation" : "compileOnly"
++  // M3 Code: QR codes are read by ZXing on the phone. ML Kit and the Play services scanners
++  // report usage to Google, so the unused upstream code only compiles against them.
++  implementation "com.google.zxing:core:3.5.3"
++  def barcodeDependencyConfiguration = "compileOnly"
+   add(barcodeDependencyConfiguration, "com.google.android.gms:play-services-code-scanner:16.1.0")
+@@ -50,3 +53,3 @@ dependencies {
+ 
+-  def documentScannerDependencyConfiguration = isDocumentScannerEnabled ? "implementation" : "compileOnly"
++  def documentScannerDependencyConfiguration = "compileOnly"
+   add(documentScannerDependencyConfiguration, "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+diff --git a/android/src/main/AndroidManifest.xml b/android/src/main/AndroidManifest.xml
+index 35ffabe014992f72b210e2552d8b8b15e0390de5..ffce440bd8a064213d6a56c34867eaba9894b2fa 100644
+--- a/android/src/main/AndroidManifest.xml
++++ b/android/src/main/AndroidManifest.xml
+@@ -2,8 +2,2 @@
+   <uses-permission android:name="android.permission.CAMERA" />
+-
+-  <application>
+-    <meta-data
+-      android:name="com.google.mlkit.vision.DEPENDENCIES"
+-      android:value="barcode_ui"/>
+-  </application>
+ </manifest>
+diff --git a/android/src/main/java/expo/modules/camera/CameraViewModule.kt b/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+index 62a1808a102174538f45599dc7e246d60e28d453..649cbb17f6fcd46e64b7d810b20e12a9551c945b 100644
+--- a/android/src/main/java/expo/modules/camera/CameraViewModule.kt
++++ b/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+@@ -403,6 +403,2 @@ class CameraViewModule : Module() {
+       Prop("barcodeScannerSettings") { view, settings: BarcodeSettings? ->
+-        if (!CameraUtils.isMLKitBarcodeScannerAvailable()) {
+-          appContext.jsLogger?.warn("Barcode scanning has been disabled")
+-          return@Prop
+-        }
+         settings?.let {
+@@ -413,6 +409,2 @@ class CameraViewModule : Module() {
+       Prop("barcodeScannerEnabled") { view, enabled: Boolean? ->
+-        if (!CameraUtils.isMLKitBarcodeScannerAvailable()) {
+-          view.setShouldScanBarcodes(false)
+-          return@Prop
+-        }
+         enabled?.let {
 diff --git a/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
-index a676d64e853b96fc838ea27165cf265929df91a1..aa980991f8df026b665a7ce6a8ce3451000d18db 100644
+index a676d64e853b96fc838ea27165cf265929df91a1..1043cebfa42c841a24320bfc8394050081036ee2 100644
 --- a/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
 +++ b/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -50,3 +50,3 @@ import androidx.core.app.ActivityCompat
+ import androidx.core.content.ContextCompat
+-import expo.modules.camera.analyzers.BarcodeAnalyzer
++import expo.modules.camera.analyzers.QrCodeAnalyzer
+ import expo.modules.camera.analyzers.toByteArray
+@@ -130,3 +130,3 @@ class ExpoCameraView(
+   private var imageAnalysisUseCase: ImageAnalysis? = null
+-  private var barcodeAnalyzer: BarcodeAnalyzer? = null
++  private var barcodeAnalyzer: QrCodeAnalyzer? = null
+   private var recorder: Recorder? = null
 @@ -369,2 +369,4 @@ class ExpoCameraView(
        }
 +      val requireAudio = !mute
@@ -34,7 +92,8 @@ index a676d64e853b96fc838ea27165cf265929df91a1..aa980991f8df026b665a7ce6a8ce3451
 -                VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> {
 +                VideoRecordEvent.Finalize.ERROR_NONE -> {
                    promise.resolve(
-@@ -414,6 +430,5 @@ class ExpoCameraView(
+@@ -413,7 +429,6 @@ class ExpoCameraView(
+ 
 -                else -> promise.reject(
 -                  CameraExceptions.VideoRecordingFailed(
 -                    event.cause?.message ?: "Unknown error"
@@ -45,6 +104,155 @@ index a676d64e853b96fc838ea27165cf265929df91a1..aa980991f8df026b665a7ce6a8ce3451
 +                  promise.reject(CameraExceptions.VideoRecordingFailed(event.cause?.message ?: "Unknown error"))
 +                }
                }
+@@ -573,11 +588,7 @@ class ExpoCameraView(
+       .also { analyzer ->
+-        if (shouldScanBarcodes && CameraUtils.isMLKitBarcodeScannerAvailable()) {
+-          try {
+-            barcodeAnalyzer = BarcodeAnalyzer(barcodeFormats) {
+-              onBarcodeScanned(it)
+-            }.also {
+-              analyzer.setAnalyzer(ContextCompat.getMainExecutor(context), it)
+-            }
+-          } catch (e: Exception) {
+-            Log.e(CameraViewModule.TAG, "Failed to initialize BarcodeAnalyzer: ${e.message}")
++        if (shouldScanBarcodes) {
++          barcodeAnalyzer = QrCodeAnalyzer(ContextCompat.getMainExecutor(context)) {
++            onBarcodeScanned(it)
++          }.also {
++            analyzer.setAnalyzer(it.executor, it)
+           }
+diff --git a/android/src/main/java/expo/modules/camera/analyzers/QrCodeAnalyzer.kt b/android/src/main/java/expo/modules/camera/analyzers/QrCodeAnalyzer.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f5f1bec44fb2263fe818907b0ae8e0ee6efabde
+--- /dev/null
++++ b/android/src/main/java/expo/modules/camera/analyzers/QrCodeAnalyzer.kt
+@@ -0,0 +1,126 @@
++package expo.modules.camera.analyzers
++
++import android.os.Bundle
++import androidx.camera.core.ImageAnalysis
++import androidx.camera.core.ImageProxy
++import com.google.mlkit.vision.barcode.common.Barcode
++import com.google.zxing.BarcodeFormat
++import com.google.zxing.BinaryBitmap
++import com.google.zxing.DecodeHintType
++import com.google.zxing.MultiFormatReader
++import com.google.zxing.PlanarYUVLuminanceSource
++import com.google.zxing.ReaderException
++import com.google.zxing.Result
++import com.google.zxing.common.HybridBinarizer
++import expo.modules.camera.utils.BarCodeScannerResult
++import java.io.Closeable
++import java.util.concurrent.Executor
++import java.util.concurrent.ExecutorService
++import java.util.concurrent.Executors
++
++/**
++ * M3 Code: reads QR codes with ZXing, entirely on the phone. ZXing sends nothing and stores no id.
++ * Only QR is read, the one format the app asks for.
++ */
++class QrCodeAnalyzer(
++  private val callbackExecutor: Executor,
++  private val onComplete: (BarCodeScannerResult) -> Unit
++) : ImageAnalysis.Analyzer, Closeable {
++  val executor: ExecutorService = Executors.newSingleThreadExecutor()
++
++  @Volatile
++  private var closed = false
++
++  override fun analyze(image: ImageProxy) {
++    val scanned = image.use {
++      if (closed) return
++      val plane = it.planes[0]
++      val luminance = sampleLuminance(
++        ByteArray(plane.buffer.remaining()).also(plane.buffer::get),
++        plane.rowStride,
++        plane.pixelStride,
++        it.width,
++        it.height
++      )
++      val result = decodeQrCode(luminance) ?: return
++      toScannerResult(result, luminance.scale, it.width, it.height, it.imageInfo.rotationDegrees)
++    }
++    callbackExecutor.execute { if (!closed) onComplete(scanned) }
++  }
++
++  override fun close() {
++    closed = true
++    executor.shutdown()
++  }
++}
++
++internal class Luminance(val bytes: ByteArray, val width: Int, val height: Int, val scale: Int)
++
++// A QR code needs far less than a full sensor frame; keep decoding quick on slower phones.
++private const val MAX_SIDE = 1920
++
++internal fun sampleLuminance(
++  data: ByteArray,
++  rowStride: Int,
++  pixelStride: Int,
++  width: Int,
++  height: Int
++): Luminance {
++  val scale = maxOf(1, (maxOf(width, height) + MAX_SIDE - 1) / MAX_SIDE)
++  val columns = width / scale
++  val rows = height / scale
++  val bytes = ByteArray(columns * rows)
++  for (row in 0 until rows) {
++    val start = row * scale * rowStride
++    for (column in 0 until columns) {
++      bytes[row * columns + column] = data[start + column * scale * pixelStride]
++    }
++  }
++  return Luminance(bytes, columns, rows, scale)
++}
++
++private val hints = mapOf(
++  DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
++  DecodeHintType.TRY_HARDER to true,
++  // Light codes on a dark page.
++  DecodeHintType.ALSO_INVERTED to true
++)
++
++internal fun decodeQrCode(image: Luminance): Result? = try {
++  val source = PlanarYUVLuminanceSource(
++    image.bytes, image.width, image.height, 0, 0, image.width, image.height, false
++  )
++  MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints)
++} catch (_: ReaderException) {
++  null
++}
++
++private fun toScannerResult(
++  result: Result,
++  scale: Int,
++  width: Int,
++  height: Int,
++  rotationDegrees: Int
++): BarCodeScannerResult {
++  // The view expects points in the upright image, and ZXing reports them in the sensor's.
++  val points = result.resultPoints.filterNotNull().flatMap {
++    val x = (it.x * scale).toInt()
++    val y = (it.y * scale).toInt()
++    when (rotationDegrees) {
++      90 -> listOf(height - y, x)
++      180 -> listOf(width - x, height - y)
++      270 -> listOf(y, width - x)
++      else -> listOf(x, y)
++    }
++  }.toMutableList()
++  val rotated = rotationDegrees == 90 || rotationDegrees == 270
++  return BarCodeScannerResult(
++    Barcode.FORMAT_QR_CODE,
++    result.text,
++    result.text,
++    Bundle(),
++    points,
++    if (rotated) width else height,
++    if (rotated) height else width
++  )
++}
 diff --git a/ios/Current/CameraVideoRecording.swift b/ios/Current/CameraVideoRecording.swift
 index ee1c0520c028fd43bcfd550f757391b911c61af2..b23f1c4ace75e0b66d7688ff3fcbf1d054ee3309 100644
 --- a/ios/Current/CameraVideoRecording.swift
@@ -67,7 +275,8 @@ index ee1c0520c028fd43bcfd550f757391b911c61af2..b23f1c4ace75e0b66d7688ff3fcbf1d0
    func stopRecording(videoFileOutput: AVCaptureMovieFileOutput?) {
 +    stopRequested = true
      videoFileOutput?.stopRecording()
-@@ -185,9 +191,19 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+@@ -184,10 +190,20 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+ 
 +    let code = (error as? AVError)?.code
 +    let reachedLimit = code == .maximumFileSizeReached || code == .maximumDurationReached
      let success = error == nil

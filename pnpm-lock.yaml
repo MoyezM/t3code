@@ -476,7 +476,7 @@ patchedDependencies:
   effect@4.2.2: e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453
   electron-updater@6.8.9: 14ea8a7eefb722f97bca9e23f36c09813cabf9e11aba4459b843bf5f7375e8a0
   expo-audio@58.0.12: ba2ac6874680097b41e03051641696887cc84e875ca157075aa7aeb33e200cb2
-  expo-camera@58.0.14: 1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf9865c261c1b
+  expo-camera@58.0.14: 13569340398de92fae54058d75d414fbe4482145daf0dbdc4bf42231749b9722
   expo-document-picker@58.0.5: b2fbdb3c261f81a1e292b9dbf514ba1d14c1bf223a51b3c27aee1cf94a211399
   expo-image-manipulator@58.0.16: f287251b6a1a6977d3caf5e65cfb48c4660637f812dbc0ecf2b5e44b46082b66
   expo-modules-core@58.1.0: 664c5922b030643a22ce05bb70f7b24565a100a9fdb3881f8693affbe0ba3d99
@@ -786,7 +786,7 @@ importers:
         version: 58.0.12(861052346dfdd1a6f487b21362f64eab)
       expo-camera:
         specifier: 58.0.14
-        version: 58.0.14(patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf9865c261c1b)(85048d8e15786bf07b6a8d13bf858d59)
+        version: 58.0.14(patch_hash=13569340398de92fae54058d75d414fbe4482145daf0dbdc4bf42231749b9722)(85048d8e15786bf07b6a8d13bf858d59)
       expo-clipboard:
         specifier: ~58.0.4
         version: 58.0.4(12503aa6a87574a36af5c410483c6fdb)
@@ -24158,7 +24158,7 @@ snapshots:
       - react-native-webview
       - react-native-worklets
 
-  expo-camera@58.0.14(patch_hash=1764985677bc2215652889506d6505cfed4b3d83b706ce69456cf9865c261c1b)(85048d8e15786bf07b6a8d13bf858d59):
+  expo-camera@58.0.14(patch_hash=13569340398de92fae54058d75d414fbe4482145daf0dbdc4bf42231749b9722)(85048d8e15786bf07b6a8d13bf858d59):
     dependencies:
       barcode-detector: 3.2.0(@types/emscripten@1.41.5)
       expo: 58.0.26(21442c6c0c06fd7f99a2e39b76bd3d1b)
