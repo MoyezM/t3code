@@ -32,8 +32,8 @@ jobs:
     name: ${{ matrix.platform }} test build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    permissions:
-      contents: write
+    outputs:
+      apk_url: ${{ steps.wait.outputs.apk_url }}
     env:
       NODE_OPTIONS: --max-old-space-size=8192
       PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
@@ -104,7 +104,7 @@ jobs:
             case "$status" in
               FINISHED)
                 url="$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
-                echo "url=$url" >> "$GITHUB_OUTPUT"
+                if [ "${{ matrix.platform }}" = android ]; then echo "apk_url=$url" >> "$GITHUB_OUTPUT"; fi
                 echo "::notice title=${{ matrix.platform }} download::$url"
                 exit 0 ;;
               ERRORED|CANCELED)
@@ -117,13 +117,33 @@ jobs:
           echo "::error title=${{ matrix.platform }} timeout::Build still $status after the wait; see the build page."
           exit 1
 
+  # One run at a time: the APK and its number are two files and must come from the same build.
+  publish_android:
+    name: Publish the APK
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.apk_url != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: fork-mobile-publish-android
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
       - name: Publish the APK at its fixed link
-        if: matrix.platform == 'android'
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_URL: ${{ steps.wait.outputs.url }}
+          APK_URL: ${{ needs.build.outputs.apk_url }}
           TAG: m3code-android
         run: |
+          current="$(gh release download "$TAG" --pattern M3-Code-Android.json --output - 2>/dev/null | jq -r '.build' || true)"
+          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "::notice title=android fixed link::Build $current is already published and newer than this one."
+            exit 0
+          fi
           curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
           node .github/scripts/check-phone-apk.cjs M3-Code-Android.apk
           cat > notes.md <<NOTES

@@ -4,6 +4,7 @@ import { fetchApkUpdate, installedApkBuild } from "./apkUpdate";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it.each([
@@ -25,7 +26,7 @@ it.each([
   expect(await fetchApkUpdate(12)).toBe(expected);
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
     "https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.json",
-    { credentials: "omit" },
+    { credentials: "omit", signal: expect.any(AbortSignal) },
   );
 });
 
@@ -35,4 +36,18 @@ it.each([
 ])("rejects %s instead of reporting no update", async (_case, respond) => {
   vi.stubGlobal("fetch", async () => respond());
   await expect(fetchApkUpdate(12)).rejects.toThrow();
+});
+
+it("gives up on a lookup that never answers", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  );
+  const lookup = expect(fetchApkUpdate(12)).rejects.toThrow("aborted");
+  await vi.advanceTimersByTimeAsync(10_000);
+  await lookup;
 });
