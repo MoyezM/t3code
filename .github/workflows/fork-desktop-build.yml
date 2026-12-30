@@ -15,8 +15,10 @@ name: Fork desktop build
 # (Windows), latest-linux.yml (Linux) and the installer blockmap, rewritten to
 # the fixed asset names, so installed Windows and Linux AppImage builds update
 # themselves from the newest release here and never from upstream T3 Code.
-# Unsigned macOS builds ship no feed (Squirrel.Mac needs a Developer ID
-# signature), so the Mac updater stays off until the builds are signed.
+# macOS refuses to install unsigned updates (Squirrel.Mac needs a Developer ID
+# signature), so the Mac app only says that a newer dmg is out and links to it.
+# latest-arm64-mac.yml and latest-x64-mac.yml each name the version of the dmg
+# this release really carries for that Mac, which can differ (see below).
 #
 # GitHub's hosted macOS pools sometimes have no free runner, and a job that
 # waits about 15 minutes ends "not acquired by Runner of type hosted". So each
@@ -398,7 +400,7 @@ jobs:
           ls -R builds || true
           mkdir -p assets
           : > carried.txt
-          pick() { # <dir> <glob> <name> [carry]
+          pick() { # <dir> <glob> <name> [carry <update feed>]
             shopt -s nullglob
             local files=(builds/$1/$2)
             if (( ${#files[@]} > 0 )); then
@@ -412,12 +414,16 @@ jobs:
             if [[ "${4:-}" == carry ]] && gh release download --repo "$GITHUB_REPOSITORY" --pattern "$3" --dir assets; then
               echo "::warning::No new $3 in this run; carried over from the previous release."
               echo "$3" >> carried.txt
+              # The dmg keeps its own version, so the app offers it only to older installs. A
+              # release from before the Mac feeds has none: then this one goes out without.
+              gh release download --repo "$GITHUB_REPOSITORY" --pattern "$5" --dir assets ||
+                echo "::warning::The previous release has no $5."
               return
             fi
             echo "::error::No $2 in $1"; exit 1
           }
-          pick desktop-mac-arm64 '*.dmg' M3-Code-macOS-arm64.dmg carry
-          pick desktop-mac-x64 '*.dmg' M3-Code-macOS-x64.dmg carry
+          pick desktop-mac-arm64 '*.dmg' M3-Code-macOS-arm64.dmg carry latest-arm64-mac.yml
+          pick desktop-mac-x64 '*.dmg' M3-Code-macOS-x64.dmg carry latest-x64-mac.yml
           pick desktop-win-x64 '*.exe' M3-Code-Windows-x64-Setup.exe
           pick desktop-linux-x64 '*.AppImage' M3-Code-Linux-x64.AppImage
           ls -la assets
@@ -474,6 +480,31 @@ jobs:
           feed builds/desktop-win-x64/latest-win-x64.yml M3-Code-Windows-x64-Setup.exe latest.yml
           feed builds/desktop-linux-x64/latest-linux.yml M3-Code-Linux-x64.AppImage latest-linux.yml
           cat assets/latest.yml assets/latest-linux.yml
+
+          # The Mac app reads these to say that a newer dmg is out. It never installs one.
+          mac_feed() { # <dmg> <output>
+            local sha512 size
+            sha512="$(openssl dgst -sha512 -binary "assets/$1" | base64 -w0)"
+            size="$(stat -c %s "assets/$1")"
+            if ! grep -qxF "$1" carried.txt; then
+              cat > "assets/$2" <<FEED
+          version: ${VERSION}
+          files:
+            - url: $1
+              sha512: ${sha512}
+              size: ${size}
+          path: $1
+          sha512: ${sha512}
+          releaseDate: '$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'
+          FEED
+            elif [[ -f "assets/$2" ]] && ! grep -qxF "sha512: ${sha512}" "assets/$2"; then
+              echo "::warning::The carried-over $2 names another dmg; the release goes out without it."
+              rm "assets/$2"
+            fi
+            if [[ -f "assets/$2" ]]; then cat "assets/$2"; fi
+          }
+          mac_feed M3-Code-macOS-arm64.dmg latest-arm64-mac.yml
+          mac_feed M3-Code-macOS-x64.dmg latest-x64-mac.yml
 
       # Archives keep the versioned names clients ask for, and SHA256SUMS covers
       # exactly the files uploaded here.
@@ -533,7 +564,7 @@ jobs:
           fi
           cat >> notes.md <<NOTES
 
-          Windows and Linux (AppImage) installs update themselves from the newest release here. macOS builds are unsigned, so they don't auto-update: download the new dmg to update.
+          Windows and Linux (AppImage) installs update themselves from the newest release here. macOS builds are unsigned, so they can't install updates. The Mac app says when a newer dmg is out and has a button to download it. A Mac app from before this notice was added has to be updated by hand once: download the dmg above, quit M3 Code, and replace the app.
 
           These builds are not signed. On macOS, right-click the app and choose Open (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code.app"\`). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES

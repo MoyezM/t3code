@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
-import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { getMessages, msg, T, useGT, useMessages } from "gt-react";
@@ -13,7 +12,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { cn } from "../../lib/utils";
+import { cn, isMacPlatform } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
@@ -29,7 +28,7 @@ import {
   getDesktopUpdateInstallConfirmationMessage,
   installDesktopUpdate,
   isDesktopUpdateButtonDisabled,
-  manualUpdateGuidance,
+  getManualUpdate,
   resolveDesktopUpdateButtonAction,
   shouldShowArm64IntelBuildWarning,
 } from "../desktopUpdate.logic";
@@ -239,18 +238,14 @@ export async function confirmAndInstallLocalUpdate(
   await installLocalUpdate(bridge, version);
 }
 
-function ManualUpdateNotice({
-  version,
-  channel,
-}: {
-  version: string;
-  channel: DesktopUpdateState["channel"];
-}) {
+function ManualUpdateNotice({ version, state }: { version: string; state: DesktopUpdateState }) {
   const gt = useGT();
   const messages = useMessages();
   const [dismissed, dismiss] = useLocalStorage("t3code:dismissed-manual-update", "", Schema.String);
   if (dismissed === version) return null;
   const title = gt`Update ${{ version }} available`;
+  const isMac = isMacPlatform(navigator.platform);
+  const { guidance, url } = getManualUpdate(state, isMac);
   return (
     <SidebarMenuItem data-sidebar-update="" className="ms-auto shrink-0">
       <Popover>
@@ -267,16 +262,13 @@ function ManualUpdateNotice({
         </PopoverTrigger>
         <PopoverPopup side="top" align="end" width="md">
           <PopoverTitle>{title}</PopoverTitle>
-          <p className="mt-2 text-sm text-muted-foreground">{messages(manualUpdateGuidance)}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{messages(guidance)}</p>
           <div className="mt-3 flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => dismiss(version)}>
               <T>Dismiss</T>
             </Button>
-            <Button
-              size="sm"
-              onClick={() => void ensureLocalApi().shell.openExternal(desktopDownloadPage(channel))}
-            >
-              <T>Open downloads</T>
+            <Button size="sm" onClick={() => void ensureLocalApi().shell.openExternal(url)}>
+              {isMac ? <T>Download</T> : <T>Open downloads</T>}
             </Button>
           </div>
         </PopoverPopup>
@@ -727,7 +719,7 @@ function SidebarUpdateControl() {
   return (
     <>
       {manualVersion && state && !run ? (
-        <ManualUpdateNotice version={manualVersion} channel={state.channel} />
+        <ManualUpdateNotice version={manualVersion} state={state} />
       ) : null}
       {control}
       {confirmDialog}

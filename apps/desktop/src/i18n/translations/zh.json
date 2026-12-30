@@ -112,6 +112,7 @@
   "bc180ba81f137d59": "有可用更新",
   "558a0a42a30f2e48": "M3 Code 有新版本可用。",
   "2b1e5be9c2d8ebf1": ["M3 Code ", ["version"], " 可用。"],
+  "a2d0a32ce16b23b1": "M3 Code 无法在 Mac 上自行更新。如需更新，请下载新版本，退出 M3 Code，然后替换“应用程序”文件夹中的 App。",
   "931f29ab4b13cbeb": ["你当前运行的是 M3 Code ", ["version"], "。"],
   "716c7a6c7bba40ad": "下载",
   "e821adbeb7085e2f": "稍后",

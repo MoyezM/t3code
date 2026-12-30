@@ -112,6 +112,7 @@
   "bc180ba81f137d59": "Update available",
   "558a0a42a30f2e48": "A new version of M3 Code is available.",
   "2b1e5be9c2d8ebf1": ["M3 Code ", ["version"], " is available."],
+  "a2d0a32ce16b23b1": "M3 Code can’t update itself on a Mac. To update, download the new version, quit M3 Code, and replace the app in Applications.",
   "931f29ab4b13cbeb": ["You're running M3 Code ", ["version"], "."],
   "716c7a6c7bba40ad": "Download",
   "e821adbeb7085e2f": "Later",

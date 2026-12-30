@@ -38,7 +38,7 @@ import {
   managedUpdatesDenial,
   managedUpdatesMessage,
 } from "@t3tools/client-runtime/contract-labels";
-import { desktopDownloadPage, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
@@ -52,7 +52,7 @@ import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDisabledReason,
   isDesktopUpdateButtonDisabled,
-  manualUpdateGuidance,
+  getManualUpdate,
   resolveDesktopUpdateButtonAction,
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
@@ -306,23 +306,26 @@ function AboutVersionSection() {
   };
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
+  const isMac = isMacPlatform(navigator.platform);
+  const manualUpdate = updateState && getManualUpdate(updateState, isMac);
   const description =
-    updateState?.status === "manual" && updateState.availableVersion && !updatesDenial ? (
+    manualUpdate &&
+    updateState.status === "manual" &&
+    updateState.availableVersion &&
+    !updatesDenial ? (
       <>
         {gt`Update ${{ version: updateState.availableVersion }} available`}.{" "}
-        {messages(manualUpdateGuidance)}{" "}
+        {messages(manualUpdate.guidance)}{" "}
         <Button
           size="xs"
           variant="link"
-          onClick={() =>
-            void ensureLocalApi().shell.openExternal(desktopDownloadPage(updateState.channel))
-          }
+          onClick={() => void ensureLocalApi().shell.openExternal(manualUpdate.url)}
         >
-          <T>Open downloads</T>
+          {isMac ? <T>Download</T> : <T>Open downloads</T>}
         </Button>
       </>
-    ) : updateState?.enabled === false && disabledReason === null ? (
-      messages(manualUpdateGuidance)
+    ) : manualUpdate && updateState.enabled === false && disabledReason === null ? (
+      messages(manualUpdate.guidance)
     ) : action === "download" || action === "install" ? (
       gt`Update available.`
     ) : (

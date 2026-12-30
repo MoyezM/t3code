@@ -4,8 +4,12 @@ import type {
   DesktopUpdateActionResult,
   DesktopUpdateState,
 } from "@t3tools/contracts/ipc";
-import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { M3_CODE_DESKTOP_TAG_PREFIX, M3_CODE_REPOSITORY } from "@t3tools/shared/forkLinks";
+import { desktopDownloadPage, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import {
+  M3_CODE_DESKTOP_TAG_PREFIX,
+  M3_CODE_REPOSITORY,
+  macDownloadUrl,
+} from "@t3tools/shared/forkLinks";
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
@@ -105,6 +109,13 @@ export function getArm64IntelBuildWarningDescription(
       ),
     );
   }
+  if (!state.enabled) {
+    return resolve(
+      msg(
+        "This Mac has Apple Silicon, but M3 Code is still running the Intel build under Rosetta. Download the Apple silicon dmg, quit M3 Code, and replace the app in Applications.",
+      ),
+    );
+  }
   return resolve(
     msg(
       "This Mac has Apple Silicon, but M3 Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
@@ -112,9 +123,22 @@ export function getArm64IntelBuildWarningDescription(
   );
 }
 
-export const manualUpdateGuidance = msg(
+const manualUpdateGuidance = msg(
   "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
 );
+const macManualUpdateGuidance = msg(
+  "M3 Code can’t update itself on a Mac. To update, download the new version, quit M3 Code, and replace the app in Applications.",
+);
+
+/** How to update an app that cannot install updates: a Mac app, or an unpacked AppImage. */
+export function getManualUpdate(
+  state: Pick<DesktopUpdateState, "channel" | "hostArch">,
+  isMac: boolean,
+) {
+  return isMac
+    ? { guidance: macManualUpdateGuidance, url: macDownloadUrl(state.hostArch) }
+    : { guidance: manualUpdateGuidance, url: desktopDownloadPage(state.channel) };
+}
 
 export function getDesktopUpdateButtonTooltip(
   state: DesktopUpdateState,

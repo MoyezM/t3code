@@ -40,7 +40,7 @@ The builds are not signed, so your system warns you the first time:
 - **Windows**: On the SmartScreen prompt, choose **More info**, then **Run anyway**.
 - **Linux**: Make the file executable first: `chmod +x M3-Code-Linux-x64.AppImage`.
 
-Windows and Linux installs update themselves. On macOS, download the new dmg to update.
+Windows and Linux installs update themselves. On macOS, the app says when a new version is out. Download the new dmg and replace the app.
 
 ### The `t3` command
 

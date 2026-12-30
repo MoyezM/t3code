@@ -5,7 +5,9 @@ M3 Code clients and servers can run on different machines and must share a compa
 ## Update the desktop app
 
 - **Windows and Linux (AppImage)**: The app downloads new releases and updates itself.
-- **macOS**: The builds are not signed, so the app cannot update itself. Download the new dmg from the [latest release](https://github.com/MoyezM/t3code/releases/latest) and replace the app.
+- **macOS**: The builds are not signed, so the app cannot install updates. When a new version is out, the button in the sidebar, **Settings → About** and **Check for Updates…** in the app menu say so and download the right dmg for your Mac. Quit M3 Code and drag the new app into Applications. If macOS blocks it, see [Install](./install.md).
+
+If your Mac app never shows a new version, it is from before this notice was added. Download the dmg from the [latest release](https://github.com/MoyezM/t3code/releases/latest) once.
 
 The `t3` command from the desktop app updates with it.
 

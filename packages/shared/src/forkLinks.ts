@@ -7,6 +7,10 @@ export const M3_CODE_REPOSITORY = "MoyezM/t3code";
 export const M3_CODE_REPOSITORY_URL = `https://github.com/${M3_CODE_REPOSITORY}`;
 /** GitHub redirects this to the newest desktop release. */
 export const M3_CODE_DOWNLOAD_URL = `${M3_CODE_REPOSITORY_URL}/releases/latest`;
+/** Files here keep their names, so each link leads to the newest release that is out. */
+export const M3_CODE_LATEST_FILES_URL = `${M3_CODE_DOWNLOAD_URL}/download`;
+export const macDownloadUrl = (arch: string) =>
+  `${M3_CODE_LATEST_FILES_URL}/M3-Code-macOS-${arch === "arm64" ? "arm64" : "x64"}.dmg`;
 /** fork-mobile-test-builds.yml replaces this file on each phone build. */
 export const M3_CODE_ANDROID_APK_URL = `${M3_CODE_REPOSITORY_URL}/releases/download/m3code-android/M3-Code-Android.apk`;
 
