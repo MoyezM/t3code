@@ -1,3 +1,5 @@
+import * as NodeFS from "node:fs";
+
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
@@ -19,6 +21,28 @@ async function loadConfig(variant: string | undefined) {
 it.each(["prod"])("rejects APP_VARIANT=%j before selecting production IDs", async (value) => {
   await expect(loadConfig(value)).rejects.toThrow(
     "APP_VARIANT must be development, preview, or production.",
+  );
+});
+
+it.each(["preview", "production"])("sends Expo no per-phone id or crash (%s)", async (variant) => {
+  expect((await loadConfig(variant)).updates?.requestHeaders).toEqual({
+    "EAS-Client-ID": "00000000-0000-4000-8000-000000000000",
+    "Expo-Fatal-Error": "",
+  });
+});
+
+it("keeps Google's usage reports out of the Android app", async () => {
+  expect((await loadConfig("production")).plugins).toContain(
+    "./plugins/withAndroidNoGoogleReporting.cjs",
+  );
+  // patches/expo-camera@*.patch reads QR codes with ZXing. Without it ML Kit comes back.
+  const gradle = NodeFS.readFileSync(
+    new URL("./node_modules/expo-camera/android/build.gradle", import.meta.url),
+    "utf8",
+  );
+  expect(gradle).toContain('implementation "com.google.zxing:core:');
+  expect(gradle).not.toMatch(
+    /"implementation"|(?:implementation|api) "com\.google\.(?:mlkit|android)/,
   );
 });
 

@@ -29,6 +29,15 @@ class T3VoiceTranscriptionModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3VoiceTranscription")
 
+    // M3 Code: older builds let ML Kit queue usage reports and keep an id for them. Nothing sends
+    // them any more (withAndroidNoGoogleReporting.cjs); this removes what is left on the phone.
+    OnCreate {
+      appContext.reactContext?.run {
+        deleteDatabase("com.google.android.datatransport.events")
+        deleteSharedPreferences("com.google.mlkit.internal")
+      }
+    }
+
     defineDecodeRecording()
 
     AsyncFunction("checkAvailability").Coroutine<Boolean> {

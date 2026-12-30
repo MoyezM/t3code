@@ -59,7 +59,7 @@ Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile)
 ## Mobile updates
 
 - On mobile, **Settings → Environments** says when connected environments are behind and updates them together with **Update all**; open one to update only that one. A provider's own page in **Settings → Providers** can install a recommended version and copy the update command, and **Update all** at the top of **Providers** updates every provider that is behind on the environments you have selected. It leaves out environments you can only view and installations M3 Code can't update itself, and it is hidden while a project is selected.
-- To update the Android test build, download the [APK](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk) again and install it over the old one.
+- The Android test build says **Update available** on the thread list and in **Settings → About** when a newer one is out. Tap **Update** to download the [APK](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk), then open it to install it over the old one. The app checks GitHub about once an hour while you use it and sends nothing about you or your phone. Builds published before this was added cannot check: download the APK once by hand.
 
 ## Troubleshooting
 

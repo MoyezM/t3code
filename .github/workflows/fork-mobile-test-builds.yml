@@ -32,8 +32,8 @@ jobs:
     name: ${{ matrix.platform }} test build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    permissions:
-      contents: write
+    outputs:
+      apk_url: ${{ steps.wait.outputs.apk_url }}
     env:
       NODE_OPTIONS: --max-old-space-size=8192
       PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
@@ -58,6 +58,15 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
           packager: npm
+
+      # The app compares this number with the published APK's to say when a newer one is out.
+      # The build runs on Expo's machines, so the number travels in the build profile.
+      - name: Number the APK
+        if: matrix.platform == 'android'
+        working-directory: apps/mobile
+        run: |
+          jq --arg build "$GITHUB_RUN_NUMBER" '.build["fork-apk"].env.M3CODE_APK_BUILD = $build' eas.json > eas.next.json
+          mv eas.next.json eas.json
 
       - name: Start the build
         id: start
@@ -95,7 +104,7 @@ jobs:
             case "$status" in
               FINISHED)
                 url="$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
-                echo "url=$url" >> "$GITHUB_OUTPUT"
+                if [ "${{ matrix.platform }}" = android ]; then echo "apk_url=$url" >> "$GITHUB_OUTPUT"; fi
                 echo "::notice title=${{ matrix.platform }} download::$url"
                 exit 0 ;;
               ERRORED|CANCELED)
@@ -108,17 +117,37 @@ jobs:
           echo "::error title=${{ matrix.platform }} timeout::Build still $status after the wait; see the build page."
           exit 1
 
+  # One run at a time: the APK and its number are two files and must come from the same build.
+  publish_android:
+    name: Publish the APK
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.apk_url != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: fork-mobile-publish-android
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
       - name: Publish the APK at its fixed link
-        if: matrix.platform == 'android'
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_URL: ${{ steps.wait.outputs.url }}
+          APK_URL: ${{ needs.build.outputs.apk_url }}
           TAG: m3code-android
         run: |
+          current="$(gh release download "$TAG" --pattern M3-Code-Android.json --output - 2>/dev/null | jq -r '.build' || true)"
+          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "::notice title=android fixed link::Build $current is already published and newer than this one."
+            exit 0
+          fi
           curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
-          unzip -l M3-Code-Android.apk AndroidManifest.xml
+          node .github/scripts/check-phone-apk.cjs M3-Code-Android.apk
           cat > notes.md <<NOTES
-          The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview" and does not update itself: download it again to update.
+          The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview". The app says when a newer build is here, and tapping Update downloads it: open the file to install it over the old one. It sends no usage reports to Google and no phone id to Expo.
 
           M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
           NOTES
@@ -130,4 +159,7 @@ jobs:
               --notes-file notes.md --prerelease --latest=false
           fi
           gh release upload "$TAG" M3-Code-Android.apk --clobber
+          # After the APK, so the app never announces a build that is not here yet.
+          jq -n --argjson build "$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" '{$build, $commit}' > M3-Code-Android.json
+          gh release upload "$TAG" M3-Code-Android.json --clobber
           echo "::notice title=android fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-Android.apk"

@@ -6,12 +6,14 @@ import {
 import * as Atom from "effect/reactivity/Atom";
 import { requireNativeModule } from "expo";
 import * as Application from "expo-application";
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 import { subscribeAppActive } from "../../lib/appState";
 import { whenLaunchSettled } from "../../lib/launchSettled";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { fetchApkUpdate, installedApkBuild } from "./apkUpdate";
 
 const storePlatform = Platform.OS === "ios" ? "ios" : "android";
 
@@ -21,7 +23,10 @@ export const storeUpdateAtom = Atom.make<string | null>(null).pipe(
   Atom.withLabel("mobile:store-update"),
 );
 
+const apkBuild = Platform.OS === "android" ? installedApkBuild(Constants.expoConfig?.extra) : null;
+
 async function readStoreUpdate(): Promise<string | null> {
+  if (apkBuild !== null) return fetchApkUpdate(apkBuild);
   if (Platform.OS === "android") {
     const playStore = requireNativeModule<{ readVersionCode: () => Promise<number | null> }>(
       "T3StoreUpdate",
@@ -39,10 +44,21 @@ async function readStoreUpdate(): Promise<string | null> {
   });
 }
 
+async function checkStoreUpdate(): Promise<void> {
+  appAtomRegistry.set(storeUpdateAtom, await readStoreUpdate());
+}
+
+/** For the check a user asks for. False when a newer APK could not be ruled out. */
+export async function checkApkUpdateNow(): Promise<boolean> {
+  if (apkBuild === null) return true;
+  return checkStoreUpdate().then(
+    () => true,
+    () => false,
+  );
+}
+
 export function installStoreUpdateChecks(): () => void {
-  const check = createHourlyCheck(async () => {
-    appAtomRegistry.set(storeUpdateAtom, await readStoreUpdate());
-  });
+  const check = createHourlyCheck(checkStoreUpdate);
   const checkAfterLaunch = () => void whenLaunchSettled().then(check);
   checkAfterLaunch();
   return subscribeAppActive(checkAfterLaunch);

@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useDeadlinePassed } from "../../lib/clock";
-import { openStorePage, storeUpdateAtom } from "../app-store/storeUpdate";
+import { checkApkUpdateNow, openStorePage, storeUpdateAtom } from "../app-store/storeUpdate";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
@@ -72,6 +72,8 @@ function AppSettingsSection() {
     // disabled updates next render; the ref blocks same-frame double taps.
     if (updateInFlight.current) return;
     updateInFlight.current = true;
+    setCheckState({ state: "checking", settledUntil: null });
+    const apkChecked = await checkApkUpdateNow();
     // Failures arrive through onFailure; the settled result only matters for unlocking.
     await settlePromise(() =>
       runAppUpdateCheck({
@@ -79,7 +81,7 @@ function AppSettingsSection() {
         onFailure: (message) => Dialog.alert(gt`Update failed`, message),
         onStateChange: (state) =>
           setCheckState({
-            state,
+            state: state === "current" && !apkChecked ? "idle" : state,
             settledUntil: state === "current" ? Date.now() + 3000 : null,
           }),
       }),

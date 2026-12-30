@@ -256,6 +256,13 @@ const config: ExpoConfig = {
     url: `https://u.expo.dev/${FORK_EXPO_PROJECT_ID}`,
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
+    // M3 Code: expo-updates adds a random id it keeps on each phone, and the last startup crash,
+    // to every update check. These values win over its own on both platforms, so every install
+    // sends the same id and no crash text.
+    requestHeaders: {
+      "EAS-Client-ID": "00000000-0000-4000-8000-000000000000",
+      "Expo-Fatal-Error": "",
+    },
   },
   ios: {
     icon: variant.assets.iosIcon,
@@ -484,6 +491,7 @@ const config: ExpoConfig = {
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withAndroidBaselineProfile.cjs",
     "./plugins/withAndroidOptionalHardwareFeatures.cjs",
+    "./plugins/withAndroidNoGoogleReporting.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidEdgeToEdgeBars.cjs",
     "./plugins/withAndroidInputBackground.cjs",
@@ -500,6 +508,8 @@ const config: ExpoConfig = {
   ],
   extra: {
     appVariant: APP_VARIANT,
+    // Set by fork-mobile-test-builds.yml. The app compares it with the published APK's.
+    apkBuild: Number(process.env.M3CODE_APK_BUILD) || null,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
