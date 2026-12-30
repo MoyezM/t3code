@@ -118,21 +118,34 @@ async function startRecorder(name: string) {
       stdio: ["ignore", "ignore", "pipe"],
     },
   );
+  let running = true;
+  const closed = new Promise<void>((resolve) =>
+    recorder.once("exit", () => {
+      running = false;
+      resolve();
+    }),
+  );
   let log = "";
   recorder.stderr.on("data", (chunk: Buffer) => (log += chunk.toString()));
   const deadline = Date.now() + 15_000;
   while (!/File: /.test(log)) {
-    if (recorder.exitCode !== null || Date.now() > deadline)
+    if (!running || Date.now() > deadline)
       throw new Error(`The recorder did not start: ${log.trim()}`);
     await NodeTimersPromises.setTimeout(100);
   }
   /** Ends the recording and reads what it holds. A gap is a problem, and never hides the rest. */
   return async (): Promise<Recording> => {
     const problems: string[] = [];
-    if (recorder.exitCode === null) {
-      await NodeTimersPromises.setTimeout(1_000);
-      const closed = new Promise((resolve) => recorder.once("exit", resolve));
-      sudo("pkill", "-INT", "-x", "dumpcap");
+    if (running) await NodeTimersPromises.setTimeout(1_000);
+    if (running) {
+      try {
+        sudo("pkill", "-INT", "-x", "dumpcap");
+      } catch (error) {
+        // It may have ended by itself just now. If it is still there, there is no file to trust.
+        await NodeTimersPromises.setTimeout(1_000);
+        if (running) throw error;
+        problems.push(`The recorder stopped early: ${log.trim()}`);
+      }
       await closed;
     } else problems.push(`The recorder stopped early: ${log.trim()}`);
     const dropped = /dropped on interface[^:]*: \d+\/(\d+)/.exec(log)?.[1];
@@ -173,11 +186,13 @@ function runInside(command: ReadonlyArray<string>, timeoutMs: number) {
   // Not the runner's own environment: many libraries stay quiet when they see CI=true.
   const args = ["ip", "netns", "exec", NAMESPACE, "sudo", "-u", user.username, "env", "-i"];
   for (const [key, value] of Object.entries(env)) args.push(`${key}=${value}`);
-  return new Promise<number | null>((resolve, reject) => {
+  return new Promise<{ code: number | null; timedOut: boolean }>((resolve, reject) => {
+    let timedOut = false;
     const child = NodeChildProcess.spawn("sudo", [...args, ...command], {
       stdio: ["ignore", "inherit", "inherit"],
     });
     const timer = setTimeout(() => {
+      timedOut = true;
       console.error("The run took too long; stopping it.");
       try {
         killInside();
@@ -186,7 +201,7 @@ function runInside(command: ReadonlyArray<string>, timeoutMs: number) {
     child.once("error", reject);
     child.once("exit", (code) => {
       clearTimeout(timer);
-      resolve(code);
+      resolve({ code, timedOut });
     });
   });
 }
@@ -265,9 +280,10 @@ try {
     await runInside(nodeConnect(values.plant), 20_000);
   }
   const driverExit = await drive;
-  if (driverExit !== 0)
+  if (driverExit.timedOut) recorderProblems.push("The run of the app took too long.");
+  else if (driverExit.code !== 0)
     recorderProblems.push(
-      `The run of the app broke off (${driverExit === null ? "stopped by a signal" : `exit code ${driverExit}`}).`,
+      `The run of the app broke off (${driverExit.code === null ? "stopped by a signal" : `exit code ${driverExit.code}`}).`,
     );
   killInside();
   const recording = await stop();
