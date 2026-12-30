@@ -213,16 +213,10 @@ function addLink(file: string) {
 async function cursorTurn(t3Home: string) {
   const env = { ...process.env, T3CODE_HOME: t3Home };
   const cli = (...args: string[]) => execFile(t3!, args, { env, cwd: project, timeout: 90_000 });
-  // A server answers requests a moment before the command line can find it. "Already added" is
-  // fine: a server adds the folder it was started in.
-  await until("the command line to find the server", 30_000, () =>
-    cli("project", "add", project).then(
-      () => true,
-      (error) => !/no running/i.test(String((error as { stderr?: string }).stderr)),
-    ),
-  );
-  try {
-    const { stdout } = await cli(
+  const stderrOf = (error: unknown) => String((error as { stderr?: string }).stderr);
+  let answer = "";
+  const start = () =>
+    cli(
       "thread",
       "start",
       project,
@@ -236,7 +230,20 @@ async function cursorTurn(t3Home: string) {
       "--local",
       "--wait",
     );
-    return stdout.trim().split("\n").at(-1);
+  try {
+    // A server answers requests a moment before the command line can find it, and before it has
+    // the folder as a project, so both are tried until they fit together.
+    await until("the server to take the project", 60_000, async () => {
+      await cli("project", "add", project).catch(() => undefined);
+      try {
+        answer = (await start()).stdout;
+        return true;
+      } catch (error) {
+        if (/no running|no m3 code project/i.test(stderrOf(error))) return false;
+        throw error;
+      }
+    });
+    return answer.trim().split("\n").at(-1);
   } catch (error) {
     // The made-up key is refused, which is the expected end. Getting that far is what counts.
     const text = String((error as { stderr?: string }).stderr || error).trim();

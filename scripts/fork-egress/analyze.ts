@@ -178,9 +178,13 @@ export interface Step {
 
 export type Verdict = "clean" | "unexpected" | "not-checked";
 
-/** An unexplained host always counts, also from a run that broke off. "Clean" needs a full run. */
+/**
+ * An unexplained host counts, also from a run that broke off. "Clean" needs a full run. With packets
+ * missing, a bare address may be a listed host whose lookup was lost, so only names count then.
+ */
 export function decide(input: {
   readonly recorderProblems: ReadonlyArray<string>;
+  readonly packetsMissing: boolean;
   readonly steps: ReadonlyArray<Step>;
   readonly hosts: ReadonlyArray<ObservedHost>;
 }): { readonly verdict: Verdict; readonly problems: ReadonlyArray<string> } {
@@ -191,7 +195,8 @@ export function decide(input: {
       .filter((step) => step.required && !step.ok)
       .map((step) => `Not done: ${step.name}${step.detail ? ` (${step.detail})` : ""}`),
   ];
-  if (input.hosts.some((host) => host.reason === undefined)) {
+  const counts = (host: ObservedHost) => !input.packetsMissing || !host.host.includes(":");
+  if (input.hosts.some((host) => host.reason === undefined && counts(host))) {
     return { verdict: "unexpected", problems };
   }
   return { verdict: problems.length > 0 ? "not-checked" : "clean", problems };

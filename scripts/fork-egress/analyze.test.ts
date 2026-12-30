@@ -137,7 +137,8 @@ describe("fork egress check", () => {
     const listed = observe([lookup("github.com")]);
     const unlisted = observe([lookup("a.example.org")]);
     const verdict = (input: Partial<Parameters<typeof decide>[0]>) =>
-      decide({ recorderProblems: [], steps, hosts: listed, ...input }).verdict;
+      decide({ recorderProblems: [], packetsMissing: false, steps, hosts: listed, ...input })
+        .verdict;
     assert.strictEqual(verdict({}), "clean");
     assert.strictEqual(verdict({ hosts: unlisted }), "unexpected");
     assert.strictEqual(verdict({ steps: [] }), "not-checked");
@@ -145,5 +146,11 @@ describe("fork egress check", () => {
     const broken = [{ name: "open the app", ok: false, required: true }];
     assert.strictEqual(verdict({ steps: broken }), "not-checked");
     assert.strictEqual(verdict({ steps: broken, hosts: unlisted }), "unexpected");
+    // With packets missing, an address without a name may be a listed host.
+    const gap = { recorderProblems: ["dropped 3 packets"], packetsMissing: true };
+    const address = observe([syn("192.0.2.1", "4443")]);
+    assert.strictEqual(verdict({ ...gap, hosts: unlisted }), "unexpected");
+    assert.strictEqual(verdict({ ...gap, hosts: address }), "not-checked");
+    assert.strictEqual(verdict({ hosts: address }), "unexpected");
   });
 });

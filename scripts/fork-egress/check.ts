@@ -51,6 +51,10 @@ const out = NodePath.resolve(values.out);
 NodeFS.mkdirSync(out, { recursive: true });
 const scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "m3-egress-"));
 
+// What the app receives over TCP says nothing about whom it contacted, and a model download is large
+// enough to make the recorder drop packets. So only its own packets and the answers to its lookups are kept.
+const CAPTURE_FILTER = `src host ${APP_IP} or src host ${APP_IP6} or port 53`;
+
 const run = (command: string, args: ReadonlyArray<string>) =>
   NodeChildProcess.execFileSync(command, args, {
     encoding: "utf8",
@@ -98,13 +102,22 @@ function openNamespace(nameserver: string) {
   sudo("cp", resolv, `/etc/netns/${NAMESPACE}/resolv.conf`);
 }
 
+interface Recording {
+  readonly packets: string;
+  readonly problems: ReadonlyArray<string>;
+}
+
 async function startRecorder(name: string) {
   // dumpcap gives up root's right to write anywhere, so it needs a folder that root owns.
   const directory = sudo("mktemp", "-d", "/tmp/m3-egress-record-XXXXXX").trim();
   const file = NodePath.join(directory, `${name}.pcap`);
-  const recorder = NodeChildProcess.spawn("sudo", ["dumpcap", "-q", "-i", CABLE, "-w", file], {
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  const recorder = NodeChildProcess.spawn(
+    "sudo",
+    ["dumpcap", "-q", "-i", CABLE, "-B", "256", "-f", CAPTURE_FILTER, "-w", file],
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  );
   let log = "";
   recorder.stderr.on("data", (chunk: Buffer) => (log += chunk.toString()));
   const deadline = Date.now() + 15_000;
@@ -113,28 +126,31 @@ async function startRecorder(name: string) {
       throw new Error(`The recorder did not start: ${log.trim()}`);
     await NodeTimersPromises.setTimeout(100);
   }
-  return async () => {
-    if (recorder.exitCode !== null) throw new Error(`The recorder stopped early: ${log.trim()}`);
-    await NodeTimersPromises.setTimeout(1_000);
-    const closed = new Promise((resolve) => recorder.once("exit", resolve));
-    sudo("pkill", "-INT", "-x", "dumpcap");
-    await closed;
-    sudo("chown", "-R", String(process.getuid?.()), directory);
+  /** Ends the recording and reads what it holds. A gap is a problem, and never hides the rest. */
+  return async (): Promise<Recording> => {
+    const problems: string[] = [];
+    if (recorder.exitCode === null) {
+      await NodeTimersPromises.setTimeout(1_000);
+      const closed = new Promise((resolve) => recorder.once("exit", resolve));
+      sudo("pkill", "-INT", "-x", "dumpcap");
+      await closed;
+    } else problems.push(`The recorder stopped early: ${log.trim()}`);
     const dropped = /dropped on interface[^:]*: \d+\/(\d+)/.exec(log)?.[1];
     if (dropped !== undefined && Number(dropped) > 0)
-      throw new Error(`The recorder dropped ${dropped} packets.`);
-    return run("tshark", [
-      "-n",
-      "-r",
-      file,
-      "-Y",
-      TSHARK_FILTER,
-      "-T",
-      "fields",
-      "-E",
-      "separator=/t",
-      ...TSHARK_FIELDS.flatMap((field) => ["-e", field]),
-    ]);
+      problems.push(`The recorder dropped ${dropped} packets.`);
+    sudo("chown", "-R", String(process.getuid?.()), directory);
+    const fields = TSHARK_FIELDS.flatMap((field) => ["-e", field]);
+    // tshark prints every whole packet of a file that was cut short, then exits with an error.
+    const read = NodeChildProcess.spawnSync(
+      "tshark",
+      ["-n", "-r", file, "-Y", TSHARK_FILTER, "-T", "fields", "-E", "separator=/t", ...fields],
+      { encoding: "utf8", maxBuffer: 1 << 30 },
+    );
+    if (read.status !== 0)
+      problems.push(
+        `The recording could not be read to its end: ${(read.error?.message ?? read.stderr).trim().slice(-300)}`,
+      );
+    return { packets: read.stdout ?? "", problems };
   };
 }
 
@@ -188,6 +204,7 @@ const nodeConnect = (target: string) => {
 };
 
 const recorderProblems: string[] = [];
+let packetsMissing = false;
 let steps: Step[] = [];
 let hosts: ReturnType<typeof observeHosts> = [];
 try {
@@ -217,7 +234,8 @@ try {
   const stopControl = await startRecorder("control");
   await runInside(nodeConnect(`${CONTROL_HOST}:443`), 20_000);
   await runInside(nodeConnect(CONTROL_ADDRESS), 20_000);
-  const control = observe(await stopControl(), []);
+  const recordedControl = await stopControl();
+  const control = observe(recordedControl.packets, []);
   for (const expected of [CONTROL_HOST, CONTROL_ADDRESS]) {
     if (!control.some((host) => host.host === expected && host.reason === undefined))
       throw new Error(`The control connection to ${expected} was not recorded.`);
@@ -246,23 +264,41 @@ try {
     await NodeTimersPromises.setTimeout(10_000);
     await runInside(nodeConnect(values.plant), 20_000);
   }
-  await drive;
+  const driverExit = await drive;
+  if (driverExit !== 0)
+    recorderProblems.push(
+      `The run of the app broke off (${driverExit === null ? "stopped by a signal" : `exit code ${driverExit}`}).`,
+    );
   killInside();
-  const packets = await stop();
-  NodeFS.writeFileSync(NodePath.join(out, "packets.tsv"), packets);
+  const recording = await stop();
+  recorderProblems.push(...recording.problems);
+  packetsMissing = recording.problems.length > 0;
+  NodeFS.writeFileSync(NodePath.join(out, "packets.tsv"), recording.packets);
 
+  // These two only name processes and steps. A damaged file must not hide a recorded host.
+  const readOr = <T>(fallback: T, what: string, read: () => T) => {
+    try {
+      return read();
+    } catch {
+      recorderProblems.push(`${what} could not be read.`);
+      return fallback;
+    }
+  };
   const connects = NodeFS.readdirSync(traceDir)
     .filter((name) => name.endsWith(".strace"))
     .flatMap((name) => {
       const file = NodePath.join(traceDir, name);
-      const names = new Map<string, string>(
-        Object.entries(JSON.parse(NodeFS.readFileSync(`${file}.names.json`, "utf8"))),
+      const names = readOr<Record<string, string>>({}, `The process names of ${name}`, () =>
+        JSON.parse(NodeFS.readFileSync(`${file}.names.json`, "utf8")),
       );
-      return parseConnects(NodeFS.readFileSync(file, "utf8"), (pid) => names.get(pid));
+      return parseConnects(NodeFS.readFileSync(file, "utf8"), (pid) => names[pid]);
     });
-  hosts = observe(packets, connects);
+  hosts = observe(recording.packets, connects);
   const stepsFile = NodePath.join(out, "steps.json");
-  if (NodeFS.existsSync(stepsFile)) steps = JSON.parse(NodeFS.readFileSync(stepsFile, "utf8"));
+  if (NodeFS.existsSync(stepsFile))
+    steps = readOr<Step[]>([], "The list of steps", () =>
+      JSON.parse(NodeFS.readFileSync(stepsFile, "utf8")),
+    );
 } catch (error) {
   recorderProblems.push(error instanceof Error ? error.message : String(error));
 }
@@ -270,7 +306,7 @@ try {
   killInside();
 } catch {}
 
-const { verdict, problems } = decide({ recorderProblems, steps, hosts });
+const { verdict, problems } = decide({ recorderProblems, packetsMissing, steps, hosts });
 NodeFS.writeFileSync(
   NodePath.join(out, "report.json"),
   `${JSON.stringify({ verdict, problems, hosts, steps }, null, 2)}\n`,
@@ -308,7 +344,9 @@ if (process.env.GITHUB_STEP_SUMMARY)
 if (process.env.GITHUB_OUTPUT)
   NodeFS.appendFileSync(process.env.GITHUB_OUTPUT, `verdict=${verdict}\n`);
 
-for (const host of hosts.filter((entry) => entry.reason === undefined)) {
+for (const host of verdict === "unexpected"
+  ? hosts.filter((entry) => entry.reason === undefined)
+  : []) {
   console.log(
     `::error title=Unexpected host::${host.host} contacted by ${host.processes.join(", ") || "an unknown process"}. Find out what sends it. Remove it if it reports usage, crashes, traces or an id; otherwise add it to scripts/fork-egress/allowlist.ts with its reason.`,
   );
