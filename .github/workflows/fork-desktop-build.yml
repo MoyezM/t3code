@@ -54,6 +54,7 @@ on:
       - "packages/**"
       - "scripts/build-cli-archive.ts"
       - "scripts/build-desktop-artifact.ts"
+      - "scripts/fork-egress/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/fork-desktop-build.yml"
       - ".github/workflows/release-desktop.yml"
@@ -354,6 +355,62 @@ jobs:
       cli_archive: true
       verify_runner: windows-2025
 
+  # Runs the Linux app and `t3` server just built, records every host they contact and
+  # compares them with scripts/fork-egress/allowlist.ts. Publish stops only on the verdict
+  # "unexpected". When the check itself could not run, the release still goes out and its
+  # notes say it was not checked. It covers what scripts/fork-egress/drive.ts does, on Linux.
+  egress:
+    name: Network check (Linux)
+    needs: [bundle, desktop_linux_x64]
+    if: ${{ !cancelled() && needs.desktop_linux_x64.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      verdict: ${{ steps.check.outputs.verdict }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - name: Install the recorder
+        run: |
+          echo "wireshark-common wireshark-common/install-setuid boolean false" | sudo debconf-set-selections
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tshark wireshark-common strace xvfb espeak-ng
+
+      - name: Download the Linux app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{desktop,cli}-linux-x64"
+          path: builds
+
+      - name: Record what the app contacts
+        id: check
+        run: >-
+          xvfb-run -a node scripts/fork-egress/check.ts
+          --appimage builds/desktop-linux-x64/*.AppImage
+          --cli-archive builds/cli-linux-x64/t3-*-linux-x64.tar.gz
+          --out "$RUNNER_TEMP/egress"
+
+      - name: Keep the record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: egress-report
+          path: ${{ runner.temp }}/egress
+          if-no-files-found: ignore
+          retention-days: 14
+
   publish:
     name: Publish release
     needs:
@@ -366,9 +423,11 @@ jobs:
         desktop_linux_x64,
         desktop_linux_arm64,
         desktop_win_x64,
+        egress,
       ]
-    # Runs when Windows and Linux x64 built, even if a Mac or Linux arm64 build is missing.
-    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' }}
+    # Runs when Windows and Linux x64 built, even if a Mac or Linux arm64 build is missing,
+    # unless the network check saw a host nobody expected.
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' && needs.egress.outputs.verdict != 'unexpected' }}
     # One publish at a time, across push and scheduled runs. Two at once both carry a
     # missing dmg over from the release before them, so the later one can replace a Mac
     # build the other has just published with an older one.
@@ -548,6 +607,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.bundle.outputs.version }}
+          EGRESS: ${{ needs.egress.outputs.verdict }}
         run: |
           set -euo pipefail
           tag="m3code-desktop-v${VERSION}"
@@ -574,6 +634,12 @@ jobs:
 
           These builds are not signed. On macOS, right-click the app and choose Open (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code.app"\`). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES
+          if [[ "$EGRESS" == clean ]]; then
+            echo "Network check: the Linux app and \`t3\` server of this build were run and contacted only expected hosts. It covers what that run did, on Linux." >> notes.md
+          else
+            echo "Network check: not checked. The check could not run on this build, so it says nothing about what the app contacts." >> notes.md
+            echo "::warning::This release goes out without a network check."
+          fi
           sed -i 's/^          //' notes.md
           # GitHub's release API sometimes answers 5xx, so try up to 5 times. gh
           # publishes only after every asset is uploaded, so a published release is

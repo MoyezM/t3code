@@ -2,7 +2,16 @@
 
 M3 Code sends no telemetry. It does not send usage data, analytics, crash reports, error reports, connection traces or performance traces to M3 Code's maintainers, to the T3 Code team or to anyone else, and no setting turns any of it on.
 
-Only what a feature needs leaves your machine: requests to the AI provider you choose, T3 Connect traffic when you use it, and update checks. **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names and turn status to the T3 Connect relay for [mobile notifications](./mobile-notifications.md). It is a feature, not telemetry, and you can turn it off on the host.
+Only what a feature needs leaves your machine: requests to the AI provider you choose, T3 Connect traffic when you use it, and the requests below. **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names and turn status to the T3 Connect relay for [mobile notifications](./mobile-notifications.md). It is a feature, not telemetry, and you can turn it off on the host.
+
+M3 Code also makes these requests on its own. With the one exception named below, none carries an id for you or your computer, but, like any web request, each shows the other side your IP address:
+
+- GitHub: update checks and downloads, T3 Code's public list of models, and LiteLLM's public price list.
+- T3 Connect's login service (`clerk.t3.codes`): the desktop app loads its sign-in page from there at every start, also when you do not use T3 Connect. The token the service hands out is deleted unless you sign in. The exception: if you begin to sign in and do not finish, that token is sent back once, at the next start, and then deleted.
+- Google, from the desktop app on Windows and Linux: the spell checker's dictionaries, once.
+- Google's icon service: the site icon shown beside a web link in a chat, and for a page open in the built-in browser's tabs. The request contains the site's name, such as `example.com`, not the full address, so Google can learn which sites your chats mention. Local and private addresses are left out.
+- Hugging Face and GitHub: speech models, when you download one or use voice input.
+- Providers you turn on: checks for newer versions of their command-line tools.
 
 The phone app's update checks carry the app's platform and version, and no id for the phone. On Android it reads pairing QR codes itself, without Google's scanner, and the usage reports built into Google's on-device dictation library are switched off. Dictation still runs in Google's speech service on your phone, and push notifications go through Google's: both are Google's own software, under your phone's Google settings.
 
