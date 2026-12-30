@@ -627,11 +627,11 @@ jobs:
           fi
 
           older="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '
-            .[] | select(.draft | not) | select(.tag_name | startswith("m3code-desktop-v"))
+            [.[] | select(.draft | not) | select(.tag_name | startswith("m3code-desktop-v"))
             | (.tag_name | ltrimstr("m3code-desktop-v")) as $v
             | select(($v | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
                 and ($v | split(".") | map(tonumber)) < (env.VERSION | split(".") | map(tonumber)))
-            | select(any(.assets[]; .name | startswith("t3-\($v)-${{ matrix.platform }}."))) | $v' | head -n 1)"
+            | select(any(.assets[]; .name | startswith("t3-\($v)-${{ matrix.platform }}."))) | $v][0] // empty')"
           if [[ -z "$older" ]]; then
             echo "::notice::No older release has a ${{ matrix.platform }} archive, so t3 update was not tried."
             exit 0
