@@ -80,12 +80,17 @@ jobs:
   # Rebuilds the vendored terminal libraries from the pinned Ghostty revision, only when they change:
   # nobody can review a binary, so the committed ones must be what the source gives.
   ghostty:
-    name: Ghostty binaries
+    name: Ghostty binaries (${{ matrix.target }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.ghostty != 'false' }}
     # Zig 0.17 crashes on Blacksmith's runners.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Each compile takes minutes, so none waits for another.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [web-ios, arm64-v8a, armeabi-v7a, x86, x86_64]
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -98,8 +103,30 @@ jobs:
             /apps/mobile/modules/t3-terminal/
           sparse-checkout-cone-mode: false
 
+      # Fork: Ghostty 1.0.2 makes Zig fetch aro from codeberg.org, and Zig 0.17 crashes (exit 134) when a fetch
+      # fails (https://codeberg.org/ziglang/zig/issues/37932). Put the packages in Zig's cache first, from Ghostty's
+      # own server. Zig still checks their hashes. The list follows native/libghostty-vt/VERSION. Ghostty 1.1.0
+      # no longer needs this step.
+      - name: Fetch Zig packages
+        run: |
+          cache="$HOME/.cache/zig/p"
+          mkdir -p "$cache"
+          while read -r name hash; do
+            work="$(mktemp -d)"
+            mkdir "$work/$hash"
+            curl -fsSL --retry 5 --retry-all-errors --max-time 120 "https://deps.files.ghostty.org/$name.tar.gz" -o "$work/package.tar.gz"
+            tar -xzf "$work/package.tar.gz" -C "$work/$hash" --strip-components=1
+            tar -czf "$cache/$hash.tar.gz" -C "$work" "$hash"
+          done <<'EOF'
+          aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa
+          translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56 translate_c-2.0.0-Q_BUWltOBwBYABF84EUL208pIFeUIwbBs29FmVBaafN5
+          uucode-1fb73433bba5d93366c57f23ff2e9d7939746500 uucode-0.2.0-ZZjBPm6FVgBcY-79AHV8ckQj86z0JwOyVyj89VeZrEiv
+          highway-66486a10623fa0d72fe91260f96c892e41aceb06 N-V-__8AAGmZhABbsPJLfbqrh6JTHsXhY6qCaLAQyx25e0XE
+          wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930 N-V-__8AAP5JWgCGP_AD0teWpa4krRvE9VPZzvviGdbmN4jI
+          EOF
+
       - name: Rebuild and compare
-        run: bash .github/scripts/ghostty-binaries.sh
+        run: bash .github/scripts/ghostty-binaries.sh "${{ matrix.target }}"
 
   # Lint and the desktop build each get a runner so they run side by side.
   # Lint always runs: it formats every file, docs included, and type checks
