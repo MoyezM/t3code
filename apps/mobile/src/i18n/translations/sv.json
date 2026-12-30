@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Stängd utan att skickas",
   "50b334d6f70f8d11": "Originalljud",
   "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
@@ -1480,7 +1481,7 @@
   "0a44cfc779fd702b": "Hur M3 Code når den",
   "81db114dcfa23e26": "Återkoppling från agenter",
   "84629ebbe25ce4a5": ["Återkoppling från agenter · ", ["label"]],
-  "2bfd19705351c149": "M3 Code sparar rapporter på datorn där det körs och skickar dem inte till någon. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller. Läs sparade rapporter genom att köra t3 feedback list på den datorn.",
+  "7a70a6518b5456e8": "M3 Code sparar rapporter på datorn där det körs och skickar dem inte till någon. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller. Läs sparade rapporter genom att köra t3 feedback list på den datorn. Om du ansluter till en dator som kör T3 Code kan den även skicka rapporter till T3 Codes utvecklare.",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "067782c1b7be5387": "På Windows och Linux förbereds en ny tråds worktree medan du skriver. Om du inte skickar raderas den efter fem minuter. På en Mac klonas nya worktrees från en cachad utcheckning, som raderas när du stänger av detta.",
@@ -1818,7 +1819,7 @@
   "cc219dda86f357ab": "Återuppta avbrutna trådar efter en uppdatering eller omstart.",
   "ed2b58aa84b4ca1c": "Håll vaken medan agenter arbetar",
   "6422aaf10e826a7a": "Hindra datorn från att gå i viloläge medan agenter arbetar. Att stänga locket på en bärbar dator försätter den ändå i viloläge.",
-  "e853df4581f8cb18": "M3 Code sparar rapporter på datorn där det körs och skickar dem inte till någon. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller. Läs sparade rapporter genom att köra t3 feedback list på den datorn.",
+  "2657dd467bea0d47": "M3 Code sparar rapporter på datorn där det körs och skickar dem inte till någon. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller. Läs sparade rapporter genom att köra t3 feedback list på den datorn. Om du ansluter till en dator som kör T3 Code kan den även skicka rapporter till T3 Codes utvecklare.",
   "b35682794f0edef1": "Anslutningar",
   "e629567149ce1724": "T3-konto",
   "d29aa6295b2ed960": "logga in",

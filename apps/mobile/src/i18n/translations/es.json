@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Cerrado sin enviar",
   "50b334d6f70f8d11": "Audio original",
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
@@ -1480,7 +1481,7 @@
   "0a44cfc779fd702b": "Cómo lo alcanza M3 Code",
   "81db114dcfa23e26": "Comentarios de agentes",
   "84629ebbe25ce4a5": ["Comentarios de agentes · ", ["label"]],
-  "2bfd19705351c149": "M3 Code guarda los informes en el equipo donde se ejecuta y no los envía a nadie. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe. Para leer los informes guardados, ejecuta t3 feedback list en ese equipo.",
+  "7a70a6518b5456e8": "M3 Code guarda los informes en el equipo donde se ejecuta y no los envía a nadie. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe. Para leer los informes guardados, ejecuta t3 feedback list en ese equipo. Si te conectas a un equipo que ejecuta T3 Code, este también puede enviar informes a los desarrolladores de T3 Code.",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "067782c1b7be5387": "En Windows y Linux, prepara el worktree de un hilo nuevo mientras escribes. Si no envías, se elimina a los cinco minutos. En un Mac, clona los nuevos worktrees desde un checkout en caché, que se elimina al desactivar esta opción.",
@@ -1818,7 +1819,7 @@
   "cc219dda86f357ab": "Reanuda los hilos interrumpidos tras una actualización o un reinicio.",
   "ed2b58aa84b4ca1c": "Mantener activo mientras trabajan los agentes",
   "6422aaf10e826a7a": "Evita que el equipo entre en reposo mientras los agentes trabajan. Cerrar la tapa de un portátil lo pone en reposo igualmente.",
-  "e853df4581f8cb18": "M3 Code guarda los informes en el equipo donde se ejecuta y no los envía a nadie. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe. Para leer los informes guardados, ejecuta t3 feedback list en ese equipo.",
+  "2657dd467bea0d47": "M3 Code guarda los informes en el equipo donde se ejecuta y no los envía a nadie. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe. Para leer los informes guardados, ejecuta t3 feedback list en ese equipo. Si te conectas a un equipo que ejecuta T3 Code, este también puede enviar informes a los desarrolladores de T3 Code.",
   "b35682794f0edef1": "Conexiones",
   "e629567149ce1724": "Cuenta de T3",
   "d29aa6295b2ed960": "iniciar sesión",

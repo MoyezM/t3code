@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Closed without sending",
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
@@ -1480,7 +1481,7 @@
   "0a44cfc779fd702b": "How M3 Code reaches it",
   "81db114dcfa23e26": "Agent feedback",
   "84629ebbe25ce4a5": ["Agent feedback · ", ["label"]],
-  "2bfd19705351c149": "M3 Code saves reports on the computer it runs on and sends them to no one. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about. To read saved reports, run t3 feedback list on that computer.",
+  "7a70a6518b5456e8": "M3 Code saves reports on the computer it runs on and sends them to no one. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about. To read saved reports, run t3 feedback list on that computer. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Fast worktree checkout",
   "067782c1b7be5387": "On Windows and Linux, prepares a new thread’s worktree while you type. If you don’t send, it’s deleted after five minutes. On a Mac, clones new worktrees from a cached checkout, which is deleted when you turn this off.",
@@ -1818,7 +1819,7 @@
   "cc219dda86f357ab": "Resume interrupted threads after an update or restart.",
   "ed2b58aa84b4ca1c": "Keep awake while agents work",
   "6422aaf10e826a7a": "Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.",
-  "e853df4581f8cb18": "M3 Code saves reports on the computer it runs on and sends them to no one. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about. To read saved reports, run t3 feedback list on that computer.",
+  "2657dd467bea0d47": "M3 Code saves reports on the computer it runs on and sends them to no one. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about. To read saved reports, run t3 feedback list on that computer. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
   "b35682794f0edef1": "Connections",
   "e629567149ce1724": "T3 Account",
   "d29aa6295b2ed960": "sign in",

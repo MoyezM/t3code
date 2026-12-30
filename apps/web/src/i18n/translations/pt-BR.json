@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Fechado sem enviar",
   "aba00bc39c08e837": ["Já adicionado em ", ["environments"]],
   "6b938dd7b55e7e27": ["Não disponível em ", ["environments"]],
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
@@ -10006,8 +10007,8 @@
   "a6256e93c82bea1a": "Tudo",
   "44f0287ad13c4ac1": "Nunca",
   "2cb9457850f3ebc4": "Os agentes não salvam relatórios de feedback.",
-  "1bc04f8b0e3215cc": "Quando você pede, os agentes mostram um breve relatório sobre o M3 Code e o salvam no computador deles se você aprovar. O M3 Code não o envia a ninguém. Leia os relatórios salvos com t3 feedback list.",
-  "3db531cd96057f28": "Os agentes também salvam por conta própria relatórios dos problemas que encontram no M3 Code, como uma ferramenta do T3 que falhou. O M3 Code não os envia a ninguém. Leia os relatórios salvos com t3 feedback list.",
+  "2669b0a3a9afdf99": "Quando você pede, os agentes mostram um breve relatório sobre o M3 Code e o salvam no computador deles se você aprovar. O M3 Code não o envia a ninguém. Leia os relatórios salvos com t3 feedback list. Se você se conectar a um computador que executa o T3 Code, ele também poderá enviar relatórios aos desenvolvedores do T3 Code.",
+  "2ec8c46f2811c135": "Os agentes também salvam por conta própria relatórios dos problemas que encontram no M3 Code, como uma ferramenta do T3 que falhou. O M3 Code não os envia a ninguém. Leia os relatórios salvos com t3 feedback list. Se você se conectar a um computador que executa o T3 Code, ele também poderá enviar relatórios aos desenvolvedores do T3 Code.",
   "2fcaef7c15ea7ab2": "Não foi possível confirmar a atualização",
   "a03f1edc7c67a30c": "A confirmação da atualização falhou.",
   "d37284be709c98cf": "Não foi possível instalar a atualização",

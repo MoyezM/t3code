@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Stängd utan att skickas",
   "aba00bc39c08e837": ["Redan tillagd på ", ["environments"]],
   "6b938dd7b55e7e27": ["Inte tillgänglig på ", ["environments"]],
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
@@ -9786,8 +9787,8 @@
   "a6256e93c82bea1a": "Allt",
   "44f0287ad13c4ac1": "Aldrig",
   "2cb9457850f3ebc4": "Agenter sparar inga återkopplingsrapporter.",
-  "1bc04f8b0e3215cc": "När du ber om det visar agenter en kort rapport om M3 Code och sparar den på sin dator om du godkänner den. M3 Code skickar den inte till någon. Läs sparade rapporter med t3 feedback list.",
-  "3db531cd96057f28": "Agenter sparar även rapporter om problem med M3 Code som de själva stöter på, till exempel ett T3-verktyg som misslyckats. M3 Code skickar dem inte till någon. Läs sparade rapporter med t3 feedback list.",
+  "2669b0a3a9afdf99": "När du ber om det visar agenter en kort rapport om M3 Code och sparar den på sin dator om du godkänner den. M3 Code skickar den inte till någon. Läs sparade rapporter med t3 feedback list. Om du ansluter till en dator som kör T3 Code kan den även skicka rapporter till T3 Codes utvecklare.",
+  "2ec8c46f2811c135": "Agenter sparar även rapporter om problem med M3 Code som de själva stöter på, till exempel ett T3-verktyg som misslyckats. M3 Code skickar dem inte till någon. Läs sparade rapporter med t3 feedback list. Om du ansluter till en dator som kör T3 Code kan den även skicka rapporter till T3 Codes utvecklare.",
   "2fcaef7c15ea7ab2": "Kunde inte bekräfta uppdateringen",
   "a03f1edc7c67a30c": "Bekräftelsen av uppdateringen misslyckades.",
   "d37284be709c98cf": "Kunde inte installera uppdateringen",

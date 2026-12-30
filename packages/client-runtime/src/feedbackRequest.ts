@@ -19,7 +19,7 @@ export type FeedbackRequestDisplay =
     };
 
 export function feedbackRequestDisplay(
-  item: Pick<FeedbackRequestItem, "feedbackStatus">,
+  item: Pick<FeedbackRequestItem, "feedbackStatus" | "title">,
   visibility: "local" | "inherited" | "synthetic",
   resolve: M = mSource,
 ): FeedbackRequestDisplay {
@@ -32,8 +32,16 @@ export function feedbackRequestDisplay(
       return { kind: "answered", outcome: "sent", label: resolve(msg("Sent")) };
     case "declined":
       return { kind: "answered", outcome: "not-sent", label: resolve(msg("Not saved")) };
-    // M3 Code's server closes a saved report this way, since it never sends one.
+    // M3 Code's server closes a saved report this way, since it never sends one. An older card or
+    // T3 Code's can also close this way with nothing saved.
     case "cancelled":
+      if (item.title !== M3CODE_FEEDBACK_TITLE) {
+        return {
+          kind: "answered",
+          outcome: "not-sent",
+          label: resolve(msg("Closed without sending")),
+        };
+      }
       return { kind: "answered", outcome: "saved", label: resolve(msg("Saved, not sent")) };
   }
 }

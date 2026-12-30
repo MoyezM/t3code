@@ -8,15 +8,31 @@ import {
 
 describe("feedback request cards", () => {
   it("shows what M3 Code's server settles as saved, never as sent", () => {
-    expect(feedbackRequestDisplay({ feedbackStatus: "cancelled" }, "local")).toEqual({
+    expect(
+      feedbackRequestDisplay(
+        { feedbackStatus: "cancelled", title: M3CODE_FEEDBACK_TITLE },
+        "local",
+      ),
+    ).toEqual({
       kind: "answered",
       outcome: "saved",
       label: "Saved, not sent",
     });
-    expect(feedbackRequestDisplay({ feedbackStatus: "declined" }, "local")).toMatchObject({
+    expect(
+      feedbackRequestDisplay({ feedbackStatus: "declined", title: M3CODE_FEEDBACK_TITLE }, "local"),
+    ).toMatchObject({
       outcome: "not-sent",
       label: "Not saved",
     });
+  });
+
+  it("does not claim an older card was saved", () => {
+    expect(
+      feedbackRequestDisplay(
+        { feedbackStatus: "cancelled", title: "Feedback for the T3 team" },
+        "local",
+      ),
+    ).toMatchObject({ outcome: "not-sent", label: "Closed without sending" });
   });
 
   it("promises local storage only for cards from an M3 Code server", () => {

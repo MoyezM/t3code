@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Fermé sans envoi",
   "50b334d6f70f8d11": "Audio brut",
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
@@ -1480,7 +1481,7 @@
   "0a44cfc779fd702b": "Comment M3 Code le joint",
   "81db114dcfa23e26": "Retours des agents",
   "84629ebbe25ce4a5": ["Retours des agents · ", ["label"]],
-  "2bfd19705351c149": "M3 Code enregistre les rapports sur l'ordinateur où il s'exécute et ne les envoie à personne. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport. Pour lire les rapports enregistrés, exécutez t3 feedback list sur cet ordinateur.",
+  "7a70a6518b5456e8": "M3 Code enregistre les rapports sur l'ordinateur où il s'exécute et ne les envoie à personne. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport. Pour lire les rapports enregistrés, exécutez t3 feedback list sur cet ordinateur. Si vous vous connectez à un ordinateur qui exécute T3 Code, celui-ci peut aussi envoyer des rapports aux développeurs de T3 Code.",
   "7f4410b72f4ab572": ["Bêta : ", ["feature"]],
   "eaa192350a5a77de": "Checkout rapide des worktrees",
   "067782c1b7be5387": "Sous Windows et Linux, prépare le worktree d’un nouveau fil pendant que vous écrivez. Sans envoi, il est supprimé au bout de cinq minutes. Sur Mac, clone les nouveaux worktrees depuis un checkout en cache, supprimé quand vous désactivez cette option.",
@@ -1818,7 +1819,7 @@
   "cc219dda86f357ab": "Reprend les fils interrompus après une mise à jour ou un redémarrage.",
   "ed2b58aa84b4ca1c": "Empêcher la mise en veille pendant que les agents travaillent",
   "6422aaf10e826a7a": "Empêche l’ordinateur de se mettre en veille pendant que les agents travaillent. Fermer le capot d’un portable le met quand même en veille.",
-  "e853df4581f8cb18": "M3 Code enregistre les rapports sur l'ordinateur où il s'exécute et ne les envoie à personne. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport. Pour lire les rapports enregistrés, exécutez t3 feedback list sur cet ordinateur.",
+  "2657dd467bea0d47": "M3 Code enregistre les rapports sur l'ordinateur où il s'exécute et ne les envoie à personne. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport. Pour lire les rapports enregistrés, exécutez t3 feedback list sur cet ordinateur. Si vous vous connectez à un ordinateur qui exécute T3 Code, celui-ci peut aussi envoyer des rapports aux développeurs de T3 Code.",
   "b35682794f0edef1": "Connexions",
   "e629567149ce1724": "Compte T3",
   "d29aa6295b2ed960": "se connecter",

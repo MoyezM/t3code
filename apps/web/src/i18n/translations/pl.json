@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Zamknięto bez wysyłania",
   "aba00bc39c08e837": ["Już dodano w: ", ["environments"]],
   "6b938dd7b55e7e27": ["Niedostępne w: ", ["environments"]],
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
@@ -10756,8 +10757,8 @@
   "a6256e93c82bea1a": "Wszystko",
   "44f0287ad13c4ac1": "Nigdy",
   "2cb9457850f3ebc4": "Agenci nie zapisują raportów z opiniami.",
-  "1bc04f8b0e3215cc": "Gdy o to poprosisz, agenci pokazują Ci krótki raport o M3 Code i zapisują go na swoim komputerze, jeśli wyrazisz zgodę. M3 Code nikomu go nie wysyła. Zapisane raporty odczytasz poleceniem t3 feedback list.",
-  "3db531cd96057f28": "Agenci zapisują też samodzielnie raporty o napotkanych problemach z M3 Code, na przykład o narzędziu T3, które zawiodło. M3 Code nikomu ich nie wysyła. Zapisane raporty odczytasz poleceniem t3 feedback list.",
+  "2669b0a3a9afdf99": "Gdy o to poprosisz, agenci pokazują Ci krótki raport o M3 Code i zapisują go na swoim komputerze, jeśli wyrazisz zgodę. M3 Code nikomu go nie wysyła. Zapisane raporty odczytasz poleceniem t3 feedback list. Jeśli połączysz się z komputerem, na którym działa T3 Code, może on też wysyłać raporty do twórców T3 Code.",
+  "2ec8c46f2811c135": "Agenci zapisują też samodzielnie raporty o napotkanych problemach z M3 Code, na przykład o narzędziu T3, które zawiodło. M3 Code nikomu ich nie wysyła. Zapisane raporty odczytasz poleceniem t3 feedback list. Jeśli połączysz się z komputerem, na którym działa T3 Code, może on też wysyłać raporty do twórców T3 Code.",
   "2fcaef7c15ea7ab2": "Nie udało się potwierdzić aktualizacji",
   "a03f1edc7c67a30c": "Potwierdzenie aktualizacji nie powiodło się.",
   "d37284be709c98cf": "Nie udało się zainstalować aktualizacji",

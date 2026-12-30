@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Closed without sending",
   "aba00bc39c08e837": ["Already added on ", ["environments"]],
   "6b938dd7b55e7e27": ["Not available on ", ["environments"]],
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
@@ -9514,8 +9515,8 @@
   "a6256e93c82bea1a": "Everything",
   "44f0287ad13c4ac1": "Never",
   "2cb9457850f3ebc4": "Agents save no feedback reports.",
-  "1bc04f8b0e3215cc": "When you ask, agents show you a short report about M3 Code and save it on their computer if you approve. M3 Code sends it to no one. Read saved reports with t3 feedback list.",
-  "3db531cd96057f28": "Agents also save reports of M3 Code problems they hit on their own, such as a T3 tool that failed. M3 Code sends them to no one. Read saved reports with t3 feedback list.",
+  "2669b0a3a9afdf99": "When you ask, agents show you a short report about M3 Code and save it on their computer if you approve. M3 Code sends it to no one. Read saved reports with t3 feedback list. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
+  "2ec8c46f2811c135": "Agents also save reports of M3 Code problems they hit on their own, such as a T3 tool that failed. M3 Code sends them to no one. Read saved reports with t3 feedback list. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
   "2fcaef7c15ea7ab2": "Could not confirm update",
   "a03f1edc7c67a30c": "Update confirmation failed.",
   "d37284be709c98cf": "Could not install update",

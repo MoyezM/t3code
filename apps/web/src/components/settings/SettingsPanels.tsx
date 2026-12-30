@@ -2589,10 +2589,10 @@ const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
 const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
   off: msg("Agents save no feedback reports."),
   "on-request": msg(
-    "When you ask, agents show you a short report about M3 Code and save it on their computer if you approve. M3 Code sends it to no one. Read saved reports with t3 feedback list.",
+    "When you ask, agents show you a short report about M3 Code and save it on their computer if you approve. M3 Code sends it to no one. Read saved reports with t3 feedback list. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
   ),
   auto: msg(
-    "Agents also save reports of M3 Code problems they hit on their own, such as a T3 tool that failed. M3 Code sends them to no one. Read saved reports with t3 feedback list.",
+    "Agents also save reports of M3 Code problems they hit on their own, such as a T3 tool that failed. M3 Code sends them to no one. Read saved reports with t3 feedback list. If you connect to a computer running T3 Code, it may also send reports to T3 Code's developers.",
   ),
 };
 

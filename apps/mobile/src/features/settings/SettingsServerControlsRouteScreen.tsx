@@ -1034,7 +1034,8 @@ function AgentFeedbackSection({
           M3 Code saves reports on the computer it runs on and sends them to no one. A report you
           ask for is shown to you first in a card, with an outline of recent turns. Turn on Include
           the conversation there to add the messages of the turns the report is about. To read saved
-          reports, run t3 feedback list on that computer.
+          reports, run t3 feedback list on that computer. If you connect to a computer running T3
+          Code, it may also send reports to T3 Code's developers.
         </T>
       </Text>
     </View>

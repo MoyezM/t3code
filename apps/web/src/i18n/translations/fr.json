@@ -1,4 +1,5 @@
 {
+  "f41c35d5ff8f3efe": "Fermé sans envoi",
   "aba00bc39c08e837": ["Déjà ajouté sur ", ["environments"]],
   "6b938dd7b55e7e27": ["Non disponible sur ", ["environments"]],
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
@@ -10101,8 +10102,8 @@
   "a6256e93c82bea1a": "Tout",
   "44f0287ad13c4ac1": "Jamais",
   "2cb9457850f3ebc4": "Les agents n'enregistrent aucun rapport.",
-  "1bc04f8b0e3215cc": "À votre demande, les agents vous présentent un court rapport sur M3 Code et l'enregistrent sur leur ordinateur si vous l'approuvez. M3 Code ne l'envoie à personne. Consultez les rapports enregistrés avec t3 feedback list.",
-  "3db531cd96057f28": "Les agents enregistrent aussi spontanément des rapports sur les problèmes qu'ils rencontrent dans M3 Code, comme un outil T3 qui échoue. M3 Code ne les envoie à personne. Consultez les rapports enregistrés avec t3 feedback list.",
+  "2669b0a3a9afdf99": "À votre demande, les agents vous présentent un court rapport sur M3 Code et l'enregistrent sur leur ordinateur si vous l'approuvez. M3 Code ne l'envoie à personne. Consultez les rapports enregistrés avec t3 feedback list. Si vous vous connectez à un ordinateur qui exécute T3 Code, celui-ci peut aussi envoyer des rapports aux développeurs de T3 Code.",
+  "2ec8c46f2811c135": "Les agents enregistrent aussi spontanément des rapports sur les problèmes qu'ils rencontrent dans M3 Code, comme un outil T3 qui échoue. M3 Code ne les envoie à personne. Consultez les rapports enregistrés avec t3 feedback list. Si vous vous connectez à un ordinateur qui exécute T3 Code, celui-ci peut aussi envoyer des rapports aux développeurs de T3 Code.",
   "2fcaef7c15ea7ab2": "Impossible de confirmer la mise à jour",
   "a03f1edc7c67a30c": "La confirmation de la mise à jour a échoué.",
   "d37284be709c98cf": "Impossible d’installer la mise à jour",

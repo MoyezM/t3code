@@ -27,7 +27,7 @@ export const FeedbackToolkit = Toolkit.make(
   Tool.make("t3_feedback", {
     ...shared,
     description:
-      "Save feedback on this machine, sent to no one: a T3 tool or `t3` command that misbehaved, a confusing instruction, a missing capability, or anything about M3 Code the user asks you to report. Not the user's own code. Use your own words; never quote the user's messages, code, files, or names. A report the user asks for opens a card where they approve it and choose whether to include the conversation of the `turns` you set, so call this when asked without asking first, and never paste the conversation into it.",
+      "Save feedback on this device: a T3 tool or `t3` command that misbehaved, a confusing instruction, a missing capability, or anything about M3 Code the user asks you to note. Not the user's own code. Use your own words; never quote the user's messages, code, files, or names. A report the user asks for opens a card where they approve it and choose whether to include the conversation of the `turns` you set, so call this when asked without asking first, and never paste the conversation into it.",
     parameters: FeedbackInput,
     success: Schema.Union([FeedbackSubmitResult, FeedbackAwaitingApproval]),
   })
