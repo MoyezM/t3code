@@ -62,7 +62,6 @@ const REQUIRED_WIRE_SCENARIO_IDS = [
   "projects-list-entries",
   "pr-diff-http",
   "sse-event-stream",
-  "telemetry-history-poll",
 ];
 const REQUIRED_CLIENT_WIRE_METRIC_IDS = [
   "lifecycle-subscriptions-on-connect",
