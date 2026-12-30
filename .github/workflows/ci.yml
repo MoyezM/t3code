@@ -104,7 +104,20 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Rebuild and compare
-        run: bash .github/scripts/ghostty-binaries.sh "${{ matrix.target }}"
+        # Fork: Zig 0.17 also crashes on some GitHub runners (abort or segfault, exit 134 or 139). Only a
+        # crash is tried again, from the committed files. A binary that differs fails at once.
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          for attempt in 1 2 3 4 5; do
+            status=0
+            bash .github/scripts/ghostty-binaries.sh "$TARGET" || status=$?
+            if [[ "$status" != 134 && "$status" != 139 ]]; then exit "$status"; fi
+            echo "::warning::Zig crashed with exit code $status on attempt $attempt."
+            git checkout --quiet -- .
+          done
+          exit "$status"
 
   # Lint and the desktop build each get a runner so they run side by side.
   # Lint always runs: it formats every file, docs included, and type checks
