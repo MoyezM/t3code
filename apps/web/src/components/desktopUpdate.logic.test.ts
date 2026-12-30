@@ -4,6 +4,7 @@ import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateActionError,
+  getManualUpdate,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
@@ -26,6 +27,20 @@ const baseState: DesktopUpdateState = {
   errorContext: null,
   canRetry: false,
 };
+
+describe("an app that cannot install updates", () => {
+  it("links each Mac to the dmg for its chip", () => {
+    const url = (hostArch: DesktopUpdateState["hostArch"]) =>
+      getManualUpdate({ ...baseState, hostArch }, true).url;
+    expect(url("arm64")).toMatch(/\/releases\/latest\/download\/M3-Code-macOS-arm64\.dmg$/);
+    expect(url("x64")).toMatch(/\/releases\/latest\/download\/M3-Code-macOS-x64\.dmg$/);
+  });
+
+  it("keeps the AppImage advice off a Mac", () => {
+    expect(getManualUpdate(baseState, true).guidance).not.toContain("AppImage");
+    expect(getManualUpdate(baseState, false).guidance).toContain("AppImage");
+  });
+});
 
 describe("desktop update button state", () => {
   it("explains a restart refused because the downloaded version changed", () => {

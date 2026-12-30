@@ -65,6 +65,7 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 interface MenuServices {
   readonly updates?: Partial<DesktopUpdates.DesktopUpdates["Service"]>;
   readonly showMessageBox?: (options: Electron.MessageBoxOptions) => Effect.Effect<number>;
+  readonly openExternal?: (url: unknown) => Effect.Effect<boolean>;
 }
 
 const layerElectronDialog = ({ showMessageBox }: MenuServices) =>
@@ -156,7 +157,11 @@ const configureMenu = (
         Layer.provideMerge(DesktopCustomFrontend.layer),
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
         Layer.provideMerge(DesktopAppSettings.layerTest()),
-        Layer.provideMerge(ElectronShell.layer),
+        Layer.provideMerge(
+          services.openExternal
+            ? Layer.mock(ElectronShell.ElectronShell, { openExternal: services.openExternal })
+            : ElectronShell.layer,
+        ),
         Layer.provideMerge(NodeServices.layer),
         Layer.provideMerge(
           ElectronWindow.layer.pipe(
@@ -404,6 +409,27 @@ describe("DesktopApplicationMenu", () => {
           platform,
         );
       }
+    }),
+  );
+
+  it.effect("tells a Mac how to update and downloads its dmg", () =>
+    Effect.gen(function* () {
+      const shown = yield* Deferred.make<Electron.MessageBoxOptions>();
+      const opened = yield* Deferred.make<string>();
+      const state = updateState({ status: "manual", availableVersion: "0.1.7", enabled: false });
+      const click = yield* checkForUpdatesMenuItem({
+        showMessageBox: (options) => Deferred.succeed(shown, options).pipe(Effect.as(0)),
+        openExternal: (url) => Deferred.succeed(opened, String(url)),
+        updates: {
+          getState: Effect.succeed(state),
+          check: () => Effect.succeed({ checked: true, state }),
+        },
+      });
+      click();
+      const { message, detail } = yield* Deferred.await(shown);
+      assert.include(message, "0.1.7");
+      assert.notInclude(detail ?? "", "AppImage");
+      assert.match(yield* Deferred.await(opened), /\/M3-Code-macOS-arm64\.dmg$/);
     }),
   );
 

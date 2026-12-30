@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
+import { macDownloadUrl } from "@t3tools/shared/forkLinks";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
@@ -92,6 +93,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
 ) {
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const electronDialog = yield* ElectronDialog.ElectronDialog;
+  const isMac = (yield* DesktopEnvironment.DesktopEnvironment).platform === "darwin";
   const checked = yield* updates.check("menu").pipe(
     Effect.andThen(
       // Another check may already be running. A background one can go on to download what it
@@ -141,18 +143,31 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       type: "info",
       title: m(msg("Manual update required")),
       message: m(msg`M3 Code ${{ version: updateState.availableVersion }} is available.`),
-      detail: m(
-        msg(
-          "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
-        ),
-      ),
-      buttons: [m(msg("Open downloads")), m(msg("Later"))],
+      detail: isMac
+        ? m(
+            msg(
+              "M3 Code can’t update itself on a Mac. To update, download the new version, quit M3 Code, and replace the app in Applications.",
+            ),
+          )
+        : m(
+            msg(
+              "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
+            ),
+          ),
+      buttons: [
+        isMac
+          ? m(msg({ context: "button, downloads an app update" })`Download`)
+          : m(msg("Open downloads")),
+        m(msg("Later")),
+      ],
       defaultId: 0,
       cancelId: 1,
     });
     if (response === 0) {
       const shell = yield* ElectronShell.ElectronShell;
-      yield* shell.openExternal(desktopDownloadPage(updateState.channel));
+      yield* shell.openExternal(
+        isMac ? macDownloadUrl(updateState.hostArch) : desktopDownloadPage(updateState.channel),
+      );
     }
   } else if (updateState.status === "available") {
     const { response } = yield* electronDialog.showMessageBox({

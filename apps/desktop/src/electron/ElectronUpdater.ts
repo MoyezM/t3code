@@ -18,6 +18,9 @@ import {
 } from "electron-updater";
 
 import { CLOSE_INHERITED_FDS_THEN_EXEC } from "./appImageRelaunch.ts";
+import { stopSendingUpdaterId } from "./updaterId.ts";
+
+stopSendingUpdaterId();
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;

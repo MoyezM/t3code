@@ -55,6 +55,7 @@ import {
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { M3_CODE_LATEST_FILES_URL } from "@t3tools/shared/forkLinks";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import {
   createInitialDesktopUpdateState,
@@ -450,6 +451,9 @@ function getAutoUpdateDisabledReason(args: {
   return null;
 }
 
+const isMissingFeed = (cause: unknown) =>
+  (cause as { readonly code?: unknown } | null)?.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND";
+
 const trackLabel = (channel: DesktopUpdateChannel) =>
   channel === "nightly" ? "Nightly" : "Stable";
 
@@ -561,9 +565,17 @@ export const make = Effect.gen(function* () {
       // M3 Code fork: the fork's own releases are an official feed too.
       (feed.owner === "pingdotgg" || feed.owner === "MoyezM"),
   );
+  // M3 Code fork: unsigned Mac builds carry this feed (scripts/build-desktop-artifact.ts). macOS
+  // refuses to install an unsigned update, so they only say that a newer dmg is out.
+  const macNotice =
+    environment.platform === "darwin" &&
+    Option.exists(
+      appUpdateYmlConfig,
+      (feed) => feed.provider === "generic" && feed.url === M3_CODE_LATEST_FILES_URL,
+    );
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
-  const manualInstall =
+  const extractedAppImage =
     (mockUpdates || officialFeed) &&
     environment.platform === "linux" &&
     environment.isPackaged &&
@@ -577,6 +589,7 @@ export const make = Effect.gen(function* () {
       Effect.map((info) => info.type === "File" && Option.contains(info.uid, userId)),
       Effect.orElseSucceed(() => false),
     ));
+  const manualInstall = macNotice || extractedAppImage;
 
   const resolveDisabledReason = Effect.sync(() => {
     return Option.fromNullishOr(
@@ -588,8 +601,10 @@ export const make = Effect.gen(function* () {
         canInstallLinuxPackage,
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
-        hasUpdateFeedConfig:
-          Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+        hasUpdateFeedConfig: macNotice
+          ? // A mirror's releases are not the dmg the notice links to.
+            policy.feedUrl === undefined
+          : Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
       }),
     );
   });
@@ -606,7 +621,7 @@ export const make = Effect.gen(function* () {
   const offerable = (version: string, state: DesktopUpdateState) =>
     Ref.get(releaseFloorRef).pipe(
       Effect.map((floor) => {
-        if (desktopUpdateChannelOf(version) !== state.channel) return false;
+        if (!macNotice && desktopUpdateChannelOf(version) !== state.channel) return false;
         if (Option.isSome(floor) && compareSemverVersions(version, floor.value) < 0) return false;
         // Manual checks follow the saved track without a reinstall or a downgrade.
         if (manualInstall) return compareSemverVersions(version, environment.appVersion) > 0;
@@ -684,7 +699,12 @@ export const make = Effect.gen(function* () {
   ) {
     yield* Effect.annotateCurrentSpan({ channel });
     const allowsPrerelease = channel === "nightly";
-    yield* electronUpdater.setChannel(channel);
+    // A release can carry a new dmg for one Mac and an older one for the other, so each has a feed
+    // with the version of its own dmg. An Intel build on Apple silicon follows the native dmg. The
+    // fork publishes one track, so the notice follows it whatever track is saved.
+    yield* electronUpdater.setChannel(
+      macNotice ? `latest-${environment.runtimeInfo.hostArch}` : channel,
+    );
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only checks for a track switch may offer
     // one.
@@ -753,6 +773,19 @@ export const make = Effect.gen(function* () {
           ElectronUpdaterCheckForUpdatesError: Effect.fn(
             "desktop.updates.handleCheckForUpdatesFailure",
           )(function* (error) {
+            // The newest release has no feed for this Mac when its dmg predates the feeds, so that
+            // dmg is no newer than this app.
+            if (macNotice && isMissingFeed(error.cause)) {
+              const checkedAt = yield* currentIsoTimestamp;
+              yield* Ref.set(lastCheckFailedRef, false);
+              yield* updateState((current) =>
+                current.status === "manual"
+                  ? { ...current, checkedAt }
+                  : reduceDesktopUpdateStateOnNoUpdate(current, checkedAt),
+              );
+              yield* logUpdaterInfo("the newest release has no feed for this Mac");
+              return true;
+            }
             yield* Ref.set(lastCheckFailedRef, true);
             const failedAt = yield* currentIsoTimestamp;
             yield* updateState((current) =>
@@ -1772,6 +1805,8 @@ export const make = Effect.gen(function* () {
         runEffect(handleUpdateNotAvailable);
       });
       yield* electronUpdater.on("error", (error: unknown) => {
+        // The check itself handles a release without this Mac's feed.
+        if (macNotice && isMissingFeed(error)) return;
         // A forwarded native error must not restart a backend that is still stopping.
         if (preparingInstall) preparingInstall.error = Option.some(error);
         else runEffect(handleUpdaterError(error));

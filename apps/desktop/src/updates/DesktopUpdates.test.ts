@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts/desktopBootstrap";
 import { DesktopUpdateStateSchema } from "@t3tools/contracts/ipc";
+import { M3_CODE_LATEST_FILES_URL } from "@t3tools/shared/forkLinks";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -112,6 +113,83 @@ describe("DesktopUpdates", () => {
         assert.isFalse(harness.checkAllowedDowngrade.at(-1));
         const none = yield* nextPublishedState(() => harness.emit("update-not-available", {}));
         assert.equal(none.status, "up-to-date");
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
+  // M3 Code fork: unsigned Mac builds only say that a newer dmg is out.
+  const macBuild = {
+    platform: "darwin",
+    appUpdateYml: `provider: generic\nurl: ${M3_CODE_LATEST_FILES_URL}\n`,
+    env: { T3CODE_DESKTOP_MOCK_UPDATES: undefined },
+  } as const;
+
+  it.effect.each([
+    ["Apple silicon", { app: "arm64" }, "latest-arm64"],
+    ["Intel", { app: "x64" }, "latest-x64"],
+    ["an Intel build on Apple silicon", { app: "x64", translated: true }, "latest-arm64"],
+  ] as const)("tells %s about its own newer dmg and installs nothing", ([, arch, channel]) => {
+    // Nightly is saved: the fork has one track, so the notice does not depend on it.
+    const harness = makeHarness({ ...macBuild, arch, savedChannel: "nightly" });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.equal(harness.updaterChannel(), channel);
+        assert.isTrue((yield* updates.check("menu")).checked);
+        const offer = yield* nextPublishedState(() =>
+          harness.emit("update-available", { version: "1.2.4" }),
+        );
+        assert.equal(offer.status, "manual");
+        assert.equal(offer.availableVersion, "1.2.4");
+        assert.isFalse((yield* updates.download).accepted);
+        assert.isFalse((yield* updates.install).accepted);
+        assert.equal(harness.downloadCount(), 0);
+        assert.equal(harness.quitAndInstalls(), 0);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect.each(["1.2.3", "1.2.2"])(
+    "says nothing on a Mac when the newest release carries dmg %s",
+    (version) => {
+      const harness = makeHarness({ ...macBuild, appVersion: "1.2.3" });
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          const state = yield* nextPublishedState(() =>
+            harness.emit("update-available", { version }),
+          );
+          assert.equal(state.status, "up-to-date");
+          assert.isNull(state.availableVersion);
+        }),
+      ).pipe(Effect.provide(harness.layer));
+    },
+  );
+
+  it.effect("treats a release without this Mac's feed as nothing newer", () => {
+    const cause = Object.assign(new Error("404"), {
+      code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+    });
+    const harness = makeHarness({
+      ...macBuild,
+      checkForUpdates: Effect.suspend(() => {
+        // electron-updater reports a failed check twice: as an event and by rejecting.
+        harness.emit("error", cause);
+        return Effect.fail(
+          new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel: "latest-x64", cause }),
+        );
+      }),
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const { state } = yield* updates.check("menu");
+        yield* flushCallbacks;
+        assert.equal(state.status, "up-to-date");
+        assert.isFalse(harness.sentStates.some(({ status }) => status === "error"));
       }),
     ).pipe(Effect.provide(harness.layer));
   });

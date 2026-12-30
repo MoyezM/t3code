@@ -55,6 +55,7 @@ import {
   releasePackageFiles,
 } from "./update-release-package-versions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { M3_CODE_LATEST_FILES_URL } from "@t3tools/shared/forkLinks";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
@@ -367,7 +368,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("ships no update feed in unsigned M3 Code fork macOS builds", () =>
+  it.effect("gives unsigned M3 Code fork macOS builds the feed that only shows a notice", () =>
     Effect.gen(function* () {
       const publishFor = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
         createBuildConfig(platform, target, "0.1.1030", signed, false, undefined, undefined).pipe(
@@ -377,7 +378,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         { provider: "github", owner: "MoyezM", repo: "t3code", releaseType: "release" },
       ];
 
-      assert.isNull(yield* publishFor("mac", "dmg", false));
+      assert.deepStrictEqual(yield* publishFor("mac", "dmg", false), [
+        { provider: "generic", url: M3_CODE_LATEST_FILES_URL },
+      ]);
       assert.deepStrictEqual(yield* publishFor("mac", "dmg", true), forkFeed);
       assert.deepStrictEqual(yield* publishFor("win", "nsis", false), forkFeed);
       assert.deepStrictEqual(yield* publishFor("linux", "AppImage", false), forkFeed);
@@ -385,6 +388,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       Effect.provide(
         ConfigProvider.layer(
           ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "MoyezM/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("gives another fork's unsigned Mac build no feed", () =>
+    createBuildConfig("mac", "dmg", "0.0.33", false, false, undefined, undefined).pipe(
+      Effect.map((config) => assert.isNull(config.publish)),
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "alice/t3code" } }),
         ),
       ),
     ),
