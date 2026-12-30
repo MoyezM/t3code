@@ -44,7 +44,11 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 lo
       if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
 
       const run = (command: string, args: ReadonlyArray<string>, env: NodeJS.ProcessEnv = {}) => {
-        const child = NodeChildProcess.spawn(command, args, { env: { ...process.env, ...env } });
+        // PowerShell 7 passes its module path on, and Windows PowerShell cannot load those modules.
+        const inherited = Object.fromEntries(
+          Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"),
+        );
+        const child = NodeChildProcess.spawn(command, args, { env: { ...inherited, ...env } });
         let output = "";
         child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
