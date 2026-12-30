@@ -89,6 +89,9 @@ const FONT_DATA_SERVICE_FEATURE = "FontDataServiceLinux";
 const WASM_TRAP_HANDLER_FEATURE = "WebAssemblyTrapHandler";
 // Voice input would otherwise lower the system microphone volume and leave it lowered.
 const INPUT_VOLUME_FEATURE = "WebRtcAllowInputVolumeAdjustment";
+// M3 Code fork only. Chromium reports how a site's requests went to an address the site names, so
+// T3 Connect's login service would have the app report to a.nel.cloudflare.com.
+const NETWORK_REPORTS_FEATURE = "NetworkErrorLogging";
 
 const featureListNames = (value: string | null): ReadonlyArray<string> =>
   (value ?? "").split(",").flatMap((entry) => entry.trim().match(/^\*?([^<:]+)/)?.[1] ?? []);
@@ -142,6 +145,7 @@ export function resolveDisableFeaturesSwitch(input: {
   const disabled = featureListNames(input.disableFeatures);
   const additions = [
     INPUT_VOLUME_FEATURE,
+    NETWORK_REPORTS_FEATURE,
     ...(input.platform === "linux" ? [FONT_DATA_SERVICE_FEATURE, WASM_TRAP_HANDLER_FEATURE] : []),
     ...(input.ozonePlatform === "wayland" &&
     isHyprlandSession(input.env) &&
