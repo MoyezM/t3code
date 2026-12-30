@@ -367,6 +367,12 @@ jobs:
       ]
     # Runs when Windows and Linux x64 built, even if a Mac or Linux arm64 build is missing.
     if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' }}
+    # One publish at a time, across push and scheduled runs. Two at once both carry a
+    # missing dmg over from the release before them, so the later one can replace a Mac
+    # build the other has just published with an older one.
+    concurrency:
+      group: fork-desktop-publish
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
