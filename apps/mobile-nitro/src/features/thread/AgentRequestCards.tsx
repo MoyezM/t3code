@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
+  feedbackDestinationNote,
   feedbackPreviewFields,
   feedbackRequestDisplay,
   feedbackRequestFailureMessage,
@@ -438,7 +439,7 @@ function PendingSecretRequest(props: {
   );
 }
 
-const FEEDBACK_TITLE = msg("Feedback for the T3 team");
+const FEEDBACK_TITLE = msg("M3 Code feedback");
 
 function FeedbackRequestCard(props: {
   readonly environmentId: EnvironmentId;
@@ -458,9 +459,9 @@ function FeedbackRequestCard(props: {
         icon={
           display.kind === "pending-elsewhere"
             ? "lock"
-            : display.outcome === "sent"
-              ? "checkmark"
-              : "minus"
+            : display.outcome === "not-sent"
+              ? "minus"
+              : "checkmark"
         }
         label={`${m(FEEDBACK_TITLE)} · ${display.label}`}
         onPress={() => setOpen((value) => !value)}
@@ -520,15 +521,9 @@ function PendingFeedbackRequest(props: {
     <Card>
       <View layout={{ gap: 4 }}>
         <Text fontSize={16} fontWeight="bold" color={theme.foreground}>
-          {m(msg("Send this report to the T3 team?"))}
+          {m(msg("Save this feedback report?"))}
         </Text>
-        <RequestNote>
-          {m(
-            msg(
-              "This is everything that leaves your machine. Nothing is sent unless you tap Send.",
-            ),
-          )}
-        </RequestNote>
+        <RequestNote>{feedbackDestinationNote(props.item, m)}</RequestNote>
       </View>
       {props.item.conversationTrace !== undefined ? (
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -551,18 +546,18 @@ function PendingFeedbackRequest(props: {
         <RequestError message={error} />
       ) : !canAnswer ? (
         <RequestNote>
-          {m(msg("Only someone who can run agents on this machine can send or decline it."))}
+          {m(msg("Only someone who can run agents on this machine can save or decline it."))}
         </RequestNote>
       ) : null}
       <Button
-        label={m(msg("Send"))}
+        label={m(msg("Save"))}
         tone="primary"
         fullWidth
         disabled={disabled}
         onPress={() => void send("send")}
       />
       <Button
-        label={m(msg("Don't send"))}
+        label={m(msg("Don't save"))}
         tone="text"
         fullWidth
         disabled={disabled}

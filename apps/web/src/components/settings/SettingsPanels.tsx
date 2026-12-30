@@ -2587,12 +2587,12 @@ const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
   auto: msg("Automatic"),
 };
 const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents send no feedback to the T3 team."),
+  off: msg("Agents save no feedback reports."),
   "on-request": msg(
-    "When you ask, agents show you a short report about M3 Code and send it to the T3 team if you approve.",
+    "When you ask, agents show you a short report about M3 Code and save it on their computer if you approve. M3 Code sends it to no one. Read saved reports with t3 feedback list.",
   ),
   auto: msg(
-    "Agents also report M3 Code problems they hit on their own, such as a T3 tool that failed.",
+    "Agents also save reports of M3 Code problems they hit on their own, such as a T3 tool that failed. M3 Code sends them to no one. Read saved reports with t3 feedback list.",
   ),
 };
 

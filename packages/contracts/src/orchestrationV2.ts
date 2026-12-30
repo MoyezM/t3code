@@ -2280,9 +2280,9 @@ const OrchestrationV2HandoffRequestFields = {
 } as const;
 
 /**
- * A report the user asked the agent to send to the T3 team, shown for approval. Send stores and
- * sends exactly `preview`, with `conversationTrace` as its trace if the user included the
- * conversation. Once answered, the card keeps only what was sent.
+ * A report the user asked the agent to save, shown for approval. Save stores
+ * exactly `preview`, with `conversationTrace` as its trace if the user included the
+ * conversation. M3 Code sends it to no one. Once answered, the card keeps only what was saved.
  */
 const OrchestrationV2FeedbackRequestFields = {
   type: Schema.Literal("feedback_request"),

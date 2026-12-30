@@ -12,7 +12,11 @@ export type FeedbackRequestDisplay =
   | { readonly kind: "pending" }
   /** Inherited by a fork: only the thread that asked can answer it. */
   | { readonly kind: "pending-elsewhere"; readonly label: string }
-  | { readonly kind: "answered"; readonly outcome: "sent" | "not-sent"; readonly label: string };
+  | {
+      readonly kind: "answered";
+      readonly outcome: "sent" | "saved" | "not-sent";
+      readonly label: string;
+    };
 
 export function feedbackRequestDisplay(
   item: Pick<FeedbackRequestItem, "feedbackStatus">,
@@ -27,17 +31,31 @@ export function feedbackRequestDisplay(
     case "sent":
       return { kind: "answered", outcome: "sent", label: resolve(msg("Sent")) };
     case "declined":
-      return { kind: "answered", outcome: "not-sent", label: resolve(msg("Not sent")) };
+      return { kind: "answered", outcome: "not-sent", label: resolve(msg("Not saved")) };
+    // M3 Code's server closes a saved report this way, since it never sends one.
     case "cancelled":
-      return {
-        kind: "answered",
-        outcome: "not-sent",
-        label: resolve(msg("Closed without sending")),
-      };
+      return { kind: "answered", outcome: "saved", label: resolve(msg("Saved, not sent")) };
   }
 }
 
-/** Exactly what Send sends: the outline, or with the conversation included, its text too. */
+/** The title an M3 Code server gives its cards. T3 Code's servers use their own. */
+export const M3CODE_FEEDBACK_TITLE = "M3 Code feedback";
+
+/** Where the report goes. A T3 Code server this app connects to can still send it. */
+export function feedbackDestinationNote(
+  item: Pick<FeedbackRequestItem, "title">,
+  resolve: M = mSource,
+): string {
+  return resolve(
+    item.title === M3CODE_FEEDBACK_TITLE
+      ? msg("It stays on the computer running this thread. M3 Code sends it to no one.")
+      : msg(
+          "The computer running this thread uses T3 Code or an older M3 Code. T3 Code may also send this report to its developers.",
+        ),
+  );
+}
+
+/** Exactly what Save keeps: the outline, or with the conversation included, its text too. */
 export function feedbackCardPreview(
   item: Pick<FeedbackRequestItem, "preview" | "conversationTrace">,
   includeConversation: boolean,
