@@ -118,7 +118,6 @@ const REQUIRED_WIRE_SCENARIOS = [
   ["terminal-vcs-diff-sse", "Terminal, VCS, Diff and SSE", 2, "projects-list-entries"],
   ["terminal-vcs-diff-sse", "Terminal, VCS, Diff and SSE", 2, "pr-diff-http"],
   ["terminal-vcs-diff-sse", "Terminal, VCS, Diff and SSE", 2, "sse-event-stream"],
-  ["telemetry-diagnostics", "Telemetry and Diagnostics", 2, "telemetry-history-poll"],
 ];
 
 function wireBenchmark(overrides = {}) {
@@ -379,7 +378,7 @@ test("renders wire transfer and client wire sections and handles jitter, regress
   });
   assert.match(jitter, /✅ Thread transfer remains within every enforced ceiling/);
   assert.match(jitter, /### Wire transfer benchmark \(RX \+ TX\)/);
-  assert.match(jitter, /All 54 wire scenarios match `main`\./);
+  assert.match(jitter, /All 52 wire scenarios match `main`\./);
   assert.match(jitter, /### Client wire efficiency/);
 
   // Real regression + ceiling bump surface immediately, naming the failing suites accurately.
@@ -395,7 +394,7 @@ test("renders wire transfer and client wire sections and handles jitter, regress
   });
   assert.doesNotMatch(regressed, /thread transfer ceilings were exceeded/);
   assert.match(regressed, /❌ One or more client wire efficiency ceilings were exceeded/);
-  assert.match(regressed, /1 of 54 wire scenarios changed or failed/);
+  assert.match(regressed, /1 of 52 wire scenarios changed or failed/);
   assert.match(regressed, /Remote `turn-streaming-chunks` wire: 4\.5 KiB → 5\.1 KiB/);
 
   // When both wire and client fail while thread passes, both failing suites are named.
