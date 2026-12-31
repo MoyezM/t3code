@@ -71,7 +71,7 @@ M3 Code needs one agent that is installed and signed in. For example, install [C
 - [Source control](./docs/user/source-control.md)
 - [FAQ](./docs/user/faq.md)
 
-[All docs](./docs/README.md) has the full list, and the [development runbook](./docs/operations/00_development.md#first-checkout) covers building from source.
+[All user guides](./docs/user/README.md#documentation-index) has the full list, and the [development runbook](./docs/operations/00_development.md#first-checkout) covers building from source.
 
 ## License and attribution
 
