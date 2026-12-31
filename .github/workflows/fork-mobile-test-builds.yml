@@ -1,5 +1,6 @@
 name: Fork mobile test builds
 
+# Test build source: main e8b8469a4eb3f531fc2c5cda59f05b71930a3f21
 # M3 Code fork: installable test builds on Expo's cloud builders, no store accounts needed.
 # Android: an internal-distribution APK (fork-apk profile). iOS: a Simulator build
 # (fork-simulator profile). Each build's page and download link show as run notices.
