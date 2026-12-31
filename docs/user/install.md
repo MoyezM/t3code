@@ -104,7 +104,7 @@ It appears as "M3 Code Preview". Apple limits apps signed with a free Apple ID:
 - An iPhone can have 3 such apps at a time.
 - Push notifications, Live Activities, widgets and sharing into M3 Code from other apps are missing.
 
-Each build is checked and has run in the iOS Simulator, but nobody has confirmed it on a real iPhone yet.
+The file is checked before it is published, and the app has been tried in the iOS Simulator. Nobody has confirmed it on a real iPhone yet.
 
 ## Providers
 

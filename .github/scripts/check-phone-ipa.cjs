@@ -108,7 +108,7 @@ if (require.main === module) {
         "python3",
         [
           "-c",
-          "import json,plistlib,sys; print(json.dumps(plistlib.load(sys.stdin.buffer), default=str))",
+          "import json,plistlib,sys; print(json.dumps(plistlib.loads(sys.stdin.buffer.read()), default=str))",
         ],
         { ...options, input: read(name) },
       ).toString(),

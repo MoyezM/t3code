@@ -1,4 +1,8 @@
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const { test } = require("node:test");
 
 const { EXPO_CLIENT_ID, altStoreSource, problems, readMachO } = require("./check-phone-ipa.cjs");
@@ -59,4 +63,38 @@ test("the AltStore source lists every permission in the file", () => {
   });
   assert.equal(app.versions[0].buildVersion, "12");
   assert.equal(app.versions[0].minOSVersion, "18.0");
+});
+
+test("reads a whole iPhone file and writes its AltStore source", () => {
+  const folder = mkdtempSync(join(tmpdir(), "phone-ipa-"));
+  const ipa = join(folder, "app.ipa");
+  const source = join(folder, "source.json");
+  const input = JSON.stringify({
+    ipa,
+    info: { ...info, CFBundleExecutable: "M3CodePreview" },
+    updates: good.updates,
+    config: JSON.stringify(good.config),
+    binary: machO().toString("base64"),
+  });
+  const pack = `
+import base64, json, plistlib, sys, zipfile
+d = json.load(sys.stdin)
+app = "Payload/M3CodePreview.app/"
+with zipfile.ZipFile(d["ipa"], "w") as z:
+    z.writestr(app + "Info.plist", plistlib.dumps(d["info"], fmt=plistlib.FMT_BINARY))
+    z.writestr(app + "Expo.plist", plistlib.dumps(d["updates"]))
+    z.writestr(app + "EXConstants.bundle/app.config", d["config"])
+    z.writestr(app + "M3CodePreview", base64.b64decode(d["binary"]))
+    z.writestr(app + "main.jsbundle", "")
+`;
+  try {
+    execFileSync("python3", ["-c", pack], { input });
+    const script = join(__dirname, "check-phone-ipa.cjs");
+    const output = execFileSync(process.execPath, [script, ipa, "12", source]).toString();
+    assert.match(output, /arm64 iPhone app, unsigned/);
+    assert.equal(JSON.parse(readFileSync(source)).apps[0].versions[0].buildVersion, "12");
+    assert.throws(() => execFileSync(process.execPath, [script, ipa, "13"], { stdio: "pipe" }));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
