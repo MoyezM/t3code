@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # M3 Code: builds the iPhone app that a free Apple ID can install, without signing it.
 # The person's own tool (Sideloadly, AltStore) signs it when it installs it.
+# Runs on Expo's Mac builders, started by apps/mobile/.eas/build/iphone.yml.
 #   build-phone-ipa.sh iphone    <build number> <output.ipa>
 #   build-phone-ipa.sh simulator <build number> <output folder>   the same app, to run in CI
 set -euo pipefail
