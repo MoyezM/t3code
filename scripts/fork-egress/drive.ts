@@ -10,6 +10,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
+import { SIGN_IN_STEP } from "./allowlist.ts";
 import type { Step } from "./analyze.ts";
 
 const { values } = NodeUtil.parseArgs({
@@ -41,6 +42,7 @@ let shownPage: Page | undefined;
 const started = Date.now();
 async function step(name: string, required: boolean, work: () => Promise<string | void>) {
   const result: { ok: boolean; detail?: string | undefined } = { ok: true };
+  const from = Date.now() / 1000;
   try {
     result.detail = (await work()) || undefined;
   } catch (error) {
@@ -57,7 +59,7 @@ async function step(name: string, required: boolean, work: () => Promise<string 
       .join(" / ")
       .slice(0, 400);
   }
-  steps.push({ name, required, ...result });
+  steps.push({ name, required, ...result, from, to: Date.now() / 1000 });
   const at = Math.round((Date.now() - started) / 1000);
   console.log(`[${at}s] ${result.ok ? "ok" : "FAILED"} ${name} ${result.detail ?? ""}`);
   NodeFS.writeFileSync(NodePath.join(values.out, "steps.json"), JSON.stringify(steps, null, 2));
@@ -448,17 +450,28 @@ if (values.appimage) {
     });
   }
   await app.stop();
-  // T3 Connect's login service hands even a signed-out app a token. Kept, it would name this
-  // computer at every start: see forgetSignedOutClient.ts in apps/web.
-  await step("start again without being recognized by the login service", false, async () => {
+  // Nothing before this may contact T3 Connect's login service, and nothing after it.
+  await step(SIGN_IN_STEP, true, async () => {
+    const again = startApp("app-sign-in");
+    try {
+      const view = (shownPage = await connect(again, "sign-in"));
+      await view.locator("li[data-thread-item]").first().waitFor({ timeout: TIMEOUT });
+      await open(view, "/settings/general");
+      await view.getByRole("button", { name: "Sign in to T3 Connect" }).click({ timeout: TIMEOUT });
+      await view.locator(".cl-modalContent, .cl-signIn-root").first().waitFor({ timeout: TIMEOUT });
+      await view.screenshot({ path: NodePath.join(shots, "t3-connect-sign-in.png") });
+    } finally {
+      await again.stop();
+    }
+  });
+  // The service hands even a signed-out app a token. Kept, it would count as a sign-in at the next
+  // start: see forgetSignedOutClient.ts in apps/web.
+  await step("start once more, still signed out", true, async () => {
     const again = startApp("app-again");
     try {
-      await connect(again, "second");
-      const file = NodePath.join(values.out, "window-requests-second.txt");
-      const answered = () => / \S+\/v1\/client\?.*/.exec(NodeFS.readFileSync(file, "utf8"))?.[0];
-      await until("the login service", TIMEOUT, () => answered() !== undefined);
-      if (answered()!.includes("sent authorization"))
-        throw new Error("the app sent back the token of its first start");
+      const view = (shownPage = await connect(again, "again"));
+      await view.locator("li[data-thread-item]").first().waitFor({ timeout: TIMEOUT });
+      await pause(15_000);
     } finally {
       await again.stop();
     }

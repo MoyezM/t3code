@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { allowedReason, decide, observeHosts, parseConnects, TSHARK_FIELDS } from "./analyze.ts";
+import {
+  allowedReason,
+  decide,
+  limitToSteps,
+  observeHosts,
+  parseConnects,
+  TSHARK_FIELDS,
+} from "./analyze.ts";
 
 const APP = "10.213.7.2";
 const DNS = "168.63.129.16";
@@ -38,9 +45,9 @@ const syn = (ip: string, port = "443") =>
     "tcp.dstport": port,
     "tcp.flags.syn": "1",
   });
-const hello = (ip: string, sni: string) =>
+const hello = (ip: string, sni: string, time = "100.3") =>
   packet({
-    "frame.time_epoch": "100.3",
+    "frame.time_epoch": time,
     "ip.src": APP,
     "ip.dst": ip,
     "tcp.dstport": "443",
@@ -127,6 +134,23 @@ describe("fork egress check", () => {
     assert.isUndefined(allowedReason("example.net", ALLOWLIST));
     assert.isUndefined(allowedReason("notexample.net", ALLOWLIST));
     assert.isUndefined(allowedReason("github.com.example.org", ALLOWLIST));
+  });
+
+  it("accepts a host limited to one step only while that step runs", () => {
+    const allowlist = [{ host: "github.com", reason: "releases", onlyDuring: "update" }];
+    const steps = [{ name: "update", ok: true, required: true, from: 100, to: 110 }];
+    const reason = (packets: string[], ran = steps) =>
+      limitToSteps(observe(packets), ran, allowlist).find((host) => host.host === "github.com")
+        ?.reason;
+    const during = lookup("github.com", "100.5");
+    assert.strictEqual(reason([during]), "releases");
+    assert.isUndefined(reason([lookup("github.com", "99.9"), during]));
+    assert.isUndefined(reason([during, lookup("github.com", "110.1")]));
+    assert.isUndefined(reason([during, hello("140.82.1.1", "github.com", "120")]));
+    assert.isUndefined(reason([during], []));
+    // Another host behind the same address does not count against it.
+    const shared = [hello("140.82.1.1", "github.com"), hello("140.82.1.1", "a.example.net", "50")];
+    assert.strictEqual(reason([during, ...shared]), "releases");
   });
 
   it("calls a run clean only when it was complete", () => {
