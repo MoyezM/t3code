@@ -368,8 +368,10 @@ try {
     return (await again.isVisible()) && (await again.isEnabled()) ? { offer } : undefined;
   }).then(({ offer }) => offer);
   if (!final) {
-    const checkedBefore = (await readState(view)).checkedAt;
-    final = await again.click({ timeout: 10_000 }).then(
+    const before = await readState(view);
+    final = offered(before);
+    // An offer that arrives from here on is an answer too, even when the click adds nothing to it.
+    final ??= await again.click({ timeout: 10_000 }).then(
       () => undefined,
       async (error: unknown) => {
         const offer = offered(await readState(view));
@@ -382,8 +384,8 @@ try {
       "the second check",
       4 * MINUTE,
       (state) =>
-        state.checkedAt !== checkedBefore &&
-        (state.status === "up-to-date" || state.availableVersion !== null),
+        state.availableVersion !== null ||
+        (state.checkedAt !== before.checkedAt && state.status === "up-to-date"),
     );
   }
   await pause(1_000);
