@@ -2232,7 +2232,10 @@ const layerWorkerSink = (layerOutbox = EffectOutbox.layer) =>
     ),
   );
 
-/** Calls `onRequest` with every statement or batch sent to a SQLite worker. */
+/**
+ * Calls `onRequest` with every statement or batch sent to a SQLite worker. The timed nudge to the
+ * checkpoint worker is a bare `0`: it is no request, and lands wherever its timer fires.
+ */
 const observeWorkerRequests = (
   onRequest: (request: { readonly batch?: unknown; readonly atomic?: boolean }) => void,
 ) =>
@@ -2243,6 +2246,7 @@ const observeWorkerRequests = (
         .spyOn(NodeWorkerThreads.Worker.prototype, "postMessage")
         .mockImplementation(function (this: NodeWorkerThreads.Worker, ...args) {
           post.apply(this, args);
+          if (typeof args[0] !== "object") return;
           const request = args[0] as Parameters<typeof onRequest>[0] & { readonly type?: string };
           if (request.type !== "close" && request.type !== "check") onRequest(request);
         });
