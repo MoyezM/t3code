@@ -2,7 +2,7 @@
 
 M3 Code sends no telemetry. It does not send usage data, analytics, crash reports, error reports, connection traces or performance traces to M3 Code's maintainers, to the T3 Code team or to anyone else, and no setting turns any of it on.
 
-Only what a feature needs leaves your machine: requests to the AI provider you choose, T3 Connect traffic when you use it, and the requests below. **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names and turn status to the T3 Connect relay for [mobile notifications](./remote-access.md#mobile-notifications). It is a feature, not telemetry, and you can turn it off on the host.
+Only what a feature needs leaves your machine: requests to the AI provider you choose, T3 Connect traffic when you use it, and the requests below. T3 Connect is an optional service run by T3 Tools, under [T3 Code's privacy policy](https://t3.codes/privacy-policy). **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names and turn status to the T3 Connect relay for [mobile notifications](./remote-access.md#mobile-notifications). It is a feature, not telemetry, and you can turn it off on the host.
 
 M3 Code also makes these requests on its own. With the one exception named below, none carries an id for you or your computer, but, like any web request, each shows the other side your IP address:
 
