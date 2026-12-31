@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.
 irm https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.ps1 | iex
 ```
 
-Every release after 0.1.1052 has `t3` for Linux x64 and Windows x64. Some have none for Linux arm64 or Apple silicon. Then the command stops and says so. On a Mac, use the desktop app. Otherwise pick a version whose [release](https://github.com/MoyezM/t3code/releases) lists a `t3-` file for your computer, and run this before the install command:
+Every release after 0.1.1052 has `t3` for Linux x64 and Windows x64. The one for Apple silicon is added a while after the others, usually within half an hour. Some releases have none for Linux arm64 or Apple silicon. Then the command stops and says so. On a Mac, use the desktop app. Otherwise pick a version whose [release](https://github.com/MoyezM/t3code/releases) lists a `t3-` file for your computer, and run this before the install command:
 
 ```bash
 # Linux, macOS
