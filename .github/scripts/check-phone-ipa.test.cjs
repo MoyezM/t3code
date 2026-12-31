@@ -31,7 +31,9 @@ const good = {
     EXUpdatesEnabled: false,
     EXUpdatesRequestHeaders: { "EAS-Client-ID": EXPO_CLIENT_ID },
   },
-  config: { extra: { iosPersonalTeamBuild: true, observability: { tracesUrl: {}, tracesToken: null } } },
+  config: {
+    extra: { iosPersonalTeamBuild: true, observability: { tracesUrl: {}, tracesToken: null } },
+  },
   binary: readMachO(machO()),
 };
 
