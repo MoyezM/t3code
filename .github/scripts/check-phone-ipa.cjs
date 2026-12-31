@@ -85,7 +85,7 @@ function altStoreSource({ info, size, date }) {
             version: info.CFBundleShortVersionString,
             buildVersion: info.CFBundleVersion,
             date,
-            downloadURL: `${FILES}/M3-Code-iPhone.ipa`,
+            downloadURL: `${FILES}/M3-Code-iPhone-${info.CFBundleVersion}.ipa`,
             size,
             minOSVersion: info.MinimumOSVersion,
           },

@@ -151,8 +151,8 @@ jobs:
           APK_URL: ${{ needs.build.outputs.apk_url }}
           TAG: m3code-android
         run: |
-          current="$(gh release download "$TAG" --pattern M3-Code-Android.json --output - 2>/dev/null | jq -r '.build' || true)"
-          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+          current="$(.github/scripts/published-phone-build.sh "$TAG" M3-Code-Android.json .build)"
+          if [ "$current" -gt "$GITHUB_RUN_NUMBER" ]; then
             echo "::notice title=android fixed link::Build $current is already published and newer than this one."
             exit 0
           fi
@@ -199,8 +199,8 @@ jobs:
           TAG: m3code-iphone
         run: |
           source=M3-Code-iPhone-source.json
-          current="$(gh release download "$TAG" --pattern "$source" --output - 2>/dev/null | jq -r '.apps[0].versions[0].buildVersion' || true)"
-          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+          current="$(.github/scripts/published-phone-build.sh "$TAG" "$source" '.apps[0].versions[0].buildVersion')"
+          if [ "$current" -gt "$GITHUB_RUN_NUMBER" ]; then
             echo "::notice title=iphone fixed link::Build $current is already published and newer than this one."
             exit 0
           fi
@@ -218,7 +218,14 @@ jobs:
             gh release create "$TAG" --target "$GITHUB_SHA" --title "M3 Code for iPhone (test build)" \
               --notes-file notes.md --prerelease --latest=false
           fi
-          gh release upload "$TAG" M3-Code-iPhone.ipa --clobber
+          # AltStore refuses a file whose build number is not the one its source names, so the source
+          # points at a copy that later builds do not replace.
+          cp M3-Code-iPhone.ipa "M3-Code-iPhone-$GITHUB_RUN_NUMBER.ipa"
+          gh release upload "$TAG" M3-Code-iPhone.ipa "M3-Code-iPhone-$GITHUB_RUN_NUMBER.ipa" --clobber
           # After the file, so AltStore never offers a build that is not here yet.
           gh release upload "$TAG" "$source" --clobber
+          # Phones that still hold an older source need its copy: keep the newest three.
+          { gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^M3-Code-iPhone-[0-9]+\.ipa$' |
+            sort -t- -k4 -rn | tail -n +4 | while read -r old; do gh release delete-asset "$TAG" "$old" --yes; done; } ||
+            echo "::warning title=iphone::Could not remove older copies."
           echo "::notice title=iphone fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-iPhone.ipa"

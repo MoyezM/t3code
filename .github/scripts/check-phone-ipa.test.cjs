@@ -64,6 +64,7 @@ test("the AltStore source lists every permission in the file", () => {
     privacy: { NSCameraUsageDescription: "Scan pairing codes." },
   });
   assert.equal(app.versions[0].buildVersion, "12");
+  assert.match(app.versions[0].downloadURL, /\/M3-Code-iPhone-12\.ipa$/);
   assert.equal(app.versions[0].minOSVersion, "18.0");
 });
 
