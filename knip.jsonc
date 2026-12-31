@@ -35,7 +35,8 @@
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
-        // fork-desktop-build.yml runs this through xvfb-run; it starts drive.ts by path.
+        // fork-desktop-build.yml runs these through xvfb-run; fork-egress/check.ts starts drive.ts by path.
+        "fork-app-update/check.ts",
         "fork-egress/check.ts",
         "fork-egress/drive.ts",
         "generate-mobile-wrapped.ts",
