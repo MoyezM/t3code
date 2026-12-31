@@ -704,7 +704,8 @@ jobs:
           suite: web-${{ matrix.shard }}
 
       - name: Test
-        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        # Fork: runs a browser test file that failed once more, on its own. See the script.
+        run: node .github/scripts/test-web.cjs --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Save fork test results
         uses: ./.github/actions/fork-test-results
