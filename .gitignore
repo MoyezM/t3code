@@ -12,6 +12,8 @@ packages/*/dist
 .env
 .env.local
 build/
+# Expo reads its build steps from here, and skips ignored files.
+!apps/mobile/.eas/build/
 .logs/
 release/
 release-mock/

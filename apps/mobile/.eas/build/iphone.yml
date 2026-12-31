@@ -1,0 +1,16 @@
+# M3 Code: the iPhone app without signing, for people who install it with a free Apple ID.
+# Expo's normal iPhone build needs a paid Apple account, so this profile (fork-iphone in
+# eas.json) runs our own script instead.
+build:
+  name: iPhone app without signing
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - run:
+        name: Build the app
+        command: bash ../../.github/scripts/build-phone-ipa.sh iphone "$M3CODE_IPHONE_BUILD" ../../out/M3-Code-iPhone.ipa
+    - eas/upload_artifact:
+        name: Upload the app
+        inputs:
+          type: application-archive
+          path: out/M3-Code-iPhone.ipa

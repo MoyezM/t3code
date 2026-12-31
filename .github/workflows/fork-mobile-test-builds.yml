@@ -6,6 +6,9 @@ name: Fork mobile test builds
 # The finished APK also replaces M3-Code-Android.apk on the m3code-android release, so the
 # download link in the README and the app never changes. That release is a prerelease, so
 # releases/latest stays on the newest desktop build.
+# iPhone: an unsigned M3-Code-iPhone.ipa (fork-iphone profile) that people sign with a free
+# Apple ID when they install it (docs/user/install.md). It replaces the file on the m3code-iphone
+# prerelease the same way, with the source file AltStore reads to show new builds.
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +16,7 @@ on:
         description: Which builds to run
         type: choice
         default: all
-        options: [all, android, ios]
+        options: [all, android, ios, iphone]
   push:
     branches: [fork/mobile-builds]
     paths:
@@ -28,15 +31,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((github.event_name == 'push' || inputs.platform == 'all') && '["android","ios"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON((github.event_name == 'push' || inputs.platform == 'all') && '["android","ios","iphone"]' || format('["{0}"]', inputs.platform)) }}
     name: ${{ matrix.platform }} test build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     outputs:
       apk_url: ${{ steps.wait.outputs.apk_url }}
+      ipa_url: ${{ steps.wait.outputs.ipa_url }}
     env:
       NODE_OPTIONS: --max-old-space-size=8192
-      PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || 'fork-simulator' }}
+      PROFILE: ${{ matrix.platform == 'android' && 'fork-apk' || matrix.platform == 'iphone' && 'fork-iphone' || 'fork-simulator' }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -68,6 +72,13 @@ jobs:
           jq --arg build "$GITHUB_RUN_NUMBER" '.build["fork-apk"].env.M3CODE_APK_BUILD = $build' eas.json > eas.next.json
           mv eas.next.json eas.json
 
+      - name: Number the iPhone file
+        if: matrix.platform == 'iphone'
+        working-directory: apps/mobile
+        run: |
+          jq --arg build "$GITHUB_RUN_NUMBER" '.build["fork-iphone"].env.M3CODE_IPHONE_BUILD = $build' eas.json > eas.next.json
+          mv eas.next.json eas.json
+
       - name: Start the build
         id: start
         working-directory: apps/mobile
@@ -75,7 +86,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set +e
-          out="$(eas build --platform ${{ matrix.platform }} --profile "$PROFILE" --non-interactive --no-wait --json 2>build.err)"; code=$?
+          out="$(eas build --platform ${{ matrix.platform == 'android' && 'android' || 'ios' }} --profile "$PROFILE" --non-interactive --no-wait --json 2>build.err)"; code=$?
           set -e
           cat build.err
           echo "$out"
@@ -105,6 +116,7 @@ jobs:
               FINISHED)
                 url="$(echo "$view" | jq -r '.artifacts.buildUrl // .artifacts.applicationArchiveUrl')"
                 if [ "${{ matrix.platform }}" = android ]; then echo "apk_url=$url" >> "$GITHUB_OUTPUT"; fi
+                if [ "${{ matrix.platform }}" = iphone ]; then echo "ipa_url=$url" >> "$GITHUB_OUTPUT"; fi
                 echo "::notice title=${{ matrix.platform }} download::$url"
                 exit 0 ;;
               ERRORED|CANCELED)
@@ -139,8 +151,8 @@ jobs:
           APK_URL: ${{ needs.build.outputs.apk_url }}
           TAG: m3code-android
         run: |
-          current="$(gh release download "$TAG" --pattern M3-Code-Android.json --output - 2>/dev/null | jq -r '.build' || true)"
-          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+          current="$(.github/scripts/published-phone-build.sh "$TAG" M3-Code-Android.json .build)"
+          if [ "$current" -gt "$GITHUB_RUN_NUMBER" ]; then
             echo "::notice title=android fixed link::Build $current is already published and newer than this one."
             exit 0
           fi
@@ -163,3 +175,57 @@ jobs:
           jq -n --argjson build "$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" '{$build, $commit}' > M3-Code-Android.json
           gh release upload "$TAG" M3-Code-Android.json --clobber
           echo "::notice title=android fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-Android.apk"
+
+  # One run at a time, like the APK: the file and its AltStore source must match.
+  publish_iphone:
+    name: Publish the iPhone file
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.ipa_url != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: fork-mobile-publish-iphone
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Publish the file at its fixed link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_URL: ${{ needs.build.outputs.ipa_url }}
+          TAG: m3code-iphone
+        run: |
+          source=M3-Code-iPhone-source.json
+          current="$(.github/scripts/published-phone-build.sh "$TAG" "$source" '.apps[0].versions[0].buildVersion')"
+          if [ "$current" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "::notice title=iphone fixed link::Build $current is already published and newer than this one."
+            exit 0
+          fi
+          curl -fL --retry 5 --retry-all-errors -o M3-Code-iPhone.ipa "$IPA_URL"
+          node .github/scripts/check-phone-ipa.cjs M3-Code-iPhone.ipa "$GITHUB_RUN_NUMBER" "$source"
+          cat > notes.md <<NOTES
+          The newest M3 Code test build for iPhone (iOS 18 or later), built from commit ${GITHUB_SHA}. It is not signed: [install it from a computer with a free Apple ID](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/user/install.md#iphone-without-a-paid-apple-membership). It installs as "M3 Code Preview", stops opening after 7 days unless you sign it again, and has no push notifications, widgets or sharing into the app. It has not been confirmed on a real iPhone.
+
+          M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
+          NOTES
+          sed -i 's/^          //' notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md --prerelease
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "M3 Code for iPhone (test build)" \
+              --notes-file notes.md --prerelease --latest=false
+          fi
+          # AltStore refuses a file whose build number is not the one its source names, so the source
+          # points at a copy that later builds do not replace.
+          cp M3-Code-iPhone.ipa "M3-Code-iPhone-$GITHUB_RUN_NUMBER.ipa"
+          gh release upload "$TAG" M3-Code-iPhone.ipa "M3-Code-iPhone-$GITHUB_RUN_NUMBER.ipa" --clobber
+          # After the file, so AltStore never offers a build that is not here yet.
+          gh release upload "$TAG" "$source" --clobber
+          # Phones that still hold an older source need its copy: keep the newest three.
+          { gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^M3-Code-iPhone-[0-9]+\.ipa$' |
+            sort -t- -k4 -rn | tail -n +4 | while read -r old; do gh release delete-asset "$TAG" "$old" --yes; done; } ||
+            echo "::warning title=iphone::Could not remove older copies."
+          echo "::notice title=iphone fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-iPhone.ipa"

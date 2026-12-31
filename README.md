@@ -57,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/MoyezM/t3code/main/scripts/install.
 M3 Code is not in the App Store or Google Play.
 
 - **Android**: [Download the test build (APK)](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk). It does not update itself.
-- **iPhone**: There is no build you can install on a phone yet, only one for the iOS Simulator.
+- **iPhone**: [Download the test build](https://github.com/MoyezM/t3code/releases/download/m3code-iphone/M3-Code-iPhone.ipa) and [install it from a computer with a free Apple ID](./docs/user/install.md#iphone-without-a-paid-apple-membership). It has to be signed again every 7 days and has no push notifications or widgets.
 
 ### Sign in to an agent
 
