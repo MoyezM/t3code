@@ -51,7 +51,11 @@ function problems({ files, info, updates, config, binary }, build) {
   );
   expect(config.extra?.iosPersonalTeamBuild === true, "it is not the free-account variant");
   const traces = config.extra?.observability;
-  expect(traces && Object.values(traces).every((value) => value === null), "it can send traces");
+  // Expo writes an empty setting as {}. The app only reads text (cloud/publicConfig.ts).
+  expect(
+    traces && Object.values(traces).every((value) => typeof value !== "string"),
+    "it can send traces",
+  );
   return found;
 }
 
