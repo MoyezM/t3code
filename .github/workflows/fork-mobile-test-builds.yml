@@ -1,11 +1,15 @@
 name: Fork mobile test builds
 
-# M3 Code fork: installable test builds on Expo's cloud builders, no store accounts needed.
+# M3 Code fork: installable test builds, no store accounts needed. Android and the Simulator
+# build on Expo's cloud builders, the iPhone file on a GitHub Mac runner.
 # Android: an internal-distribution APK (fork-apk profile). iOS: a Simulator build
 # (fork-simulator profile). Each build's page and download link show as run notices.
 # The finished APK also replaces M3-Code-Android.apk on the m3code-android release, so the
 # download link in the README and the app never changes. That release is a prerelease, so
 # releases/latest stays on the newest desktop build.
+# iPhone: an unsigned M3-Code-iPhone.ipa that people sign with a free Apple ID when they install
+# it (docs/user/install.md). It replaces the file on the m3code-iphone prerelease the same way,
+# with the source file AltStore reads to show new builds.
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +17,7 @@ on:
         description: Which builds to run
         type: choice
         default: all
-        options: [all, android, ios]
+        options: [all, android, ios, iphone]
   push:
     branches: [fork/mobile-builds]
     paths:
@@ -24,7 +28,7 @@ permissions:
 
 jobs:
   build:
-    if: github.repository == 'MoyezM/t3code'
+    if: github.repository == 'MoyezM/t3code' && inputs.platform != 'iphone'
     strategy:
       fail-fast: false
       matrix:
@@ -163,3 +167,88 @@ jobs:
           jq -n --argjson build "$GITHUB_RUN_NUMBER" --arg commit "$GITHUB_SHA" '{$build, $commit}' > M3-Code-Android.json
           gh release upload "$TAG" M3-Code-Android.json --clobber
           echo "::notice title=android fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-Android.apk"
+
+  iphone:
+    name: iphone test build
+    if: github.repository == 'MoyezM/t3code' && (github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'iphone')
+    runs-on: xcode-27
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: |
+            args:
+              - --filter=@t3tools/mobile...
+
+      - name: Build
+        run: .github/scripts/build-phone-ipa.sh iphone "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/M3-Code-iPhone.ipa"
+
+      - name: Keep the file for publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone
+          path: ${{ runner.temp }}/M3-Code-iPhone.ipa
+          retention-days: 7
+          if-no-files-found: error
+
+  # One run at a time, like the APK: the file and its AltStore source must match.
+  publish_iphone:
+    name: Publish the iPhone file
+    needs: iphone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: fork-mobile-publish-iphone
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Download the file
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: iphone
+
+      - name: Publish the file at its fixed link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: m3code-iphone
+        run: |
+          source=M3-Code-iPhone-source.json
+          current="$(gh release download "$TAG" --pattern "$source" --output - 2>/dev/null | jq -r '.apps[0].versions[0].buildVersion' || true)"
+          if [ "${current:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "::notice title=iphone fixed link::Build $current is already published and newer than this one."
+            exit 0
+          fi
+          node .github/scripts/check-phone-ipa.cjs M3-Code-iPhone.ipa "$GITHUB_RUN_NUMBER" "$source"
+          cat > notes.md <<NOTES
+          The newest M3 Code test build for iPhone (iOS 18 or later), built from commit ${GITHUB_SHA}. It is not signed: [install it from a computer with a free Apple ID](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/user/install.md#iphone-without-a-paid-apple-membership). It installs as "M3 Code Preview", stops opening after 7 days unless you sign it again, and has no push notifications, widgets or sharing into the app. It has not been confirmed on a real iPhone.
+
+          M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
+          NOTES
+          sed -i 's/^          //' notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md --prerelease
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "M3 Code for iPhone (test build)" \
+              --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$TAG" M3-Code-iPhone.ipa --clobber
+          # After the file, so AltStore never offers a build that is not here yet.
+          gh release upload "$TAG" "$source" --clobber
+          echo "::notice title=iphone fixed link::https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/M3-Code-iPhone.ipa"

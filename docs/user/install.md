@@ -80,9 +80,31 @@ node apps/server/dist/bin.mjs
 M3 Code is not in the App Store or Google Play. The apps there named T3 Code are from T3 Tools, not this project.
 
 - **Android**: Download the [test build (APK)](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk) on your phone and allow the install. It appears as "M3 Code Preview". To update, download it again.
-- **iPhone**: There is no build you can install on a phone yet, only one for the iOS Simulator.
+- **iPhone**: Install the [test build](#iphone-without-a-paid-apple-membership) with a free Apple ID and a computer.
 
 The app connects to a server on another machine via [remote access](./remote-access.md). If it crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
+
+### iPhone without a paid Apple membership
+
+[M3-Code-iPhone.ipa](https://github.com/MoyezM/t3code/releases/download/m3code-iphone/M3-Code-iPhone.ipa) is not signed. An installer on your Windows PC or Mac signs it with your own Apple ID and puts it on the iPhone. You do not need Xcode or the $99 membership, but you do need iOS 18 or later.
+
+[Sideloadly](https://sideloadly.io) and [AltStore Classic](https://faq.altstore.io) do this. They are made by other people, not by M3 Code, and both ask for an Apple ID and password. You can create a separate free Apple ID for it.
+
+With Sideloadly:
+
+1. Install Sideloadly on your computer and download the file above. On Windows, Sideloadly also needs iTunes and iCloud from apple.com, not from the Microsoft Store.
+2. Connect the iPhone with a cable, drop the file into Sideloadly, enter the Apple ID and start.
+3. On the iPhone, trust the Apple ID under **Settings → General → VPN & Device Management**. Then turn on **Settings → Privacy & Security → Developer Mode**, which restarts the iPhone.
+
+In AltStore Classic, add this source to install M3 Code and see new builds: `https://github.com/MoyezM/t3code/releases/download/m3code-iphone/M3-Code-iPhone-source.json`
+
+It appears as "M3 Code Preview". Apple limits apps signed with a free Apple ID:
+
+- The app stops opening after 7 days. Sign it again with the same Apple ID before then and your data stays. Sideloadly and AltStore can do this on their own while they can reach the iPhone.
+- An iPhone can have 3 such apps at a time.
+- Push notifications, Live Activities, widgets and sharing into M3 Code from other apps are missing.
+
+Each build is checked and has run in the iOS Simulator, but nobody has confirmed it on a real iPhone yet.
 
 ## Providers
 

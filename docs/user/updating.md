@@ -17,6 +17,8 @@ Use **Settings → Environments** for a single server or **Settings → Provider
 
 The Android test build says **Update available** on the thread list and in **Settings → About** when a newer one is out. Tap **Update** to download the [APK](https://github.com/MoyezM/t3code/releases/download/m3code-android/M3-Code-Android.apk), then open it to install it over the old one. The app checks GitHub about once an hour while you use it and sends nothing about you or your phone. Builds published before this was added cannot check: download the APK once by hand.
 
+The iPhone test build does not say when a newer one is out. AltStore Classic shows new builds if you added the [M3 Code source](./install.md#iphone-without-a-paid-apple-membership). Otherwise download the file again and install it over the old one with the same Apple ID.
+
 ## Switch between Stable and Nightly
 
 M3 Code publishes only Stable releases. The Nightly track belongs to T3 Code, so stay on Stable. The rest of this section is for builds you make yourself.
