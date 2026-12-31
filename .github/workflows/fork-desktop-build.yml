@@ -15,6 +15,8 @@ name: Fork desktop build
 # (Windows), latest-linux.yml (Linux) and the installer blockmap, rewritten to
 # the fixed asset names, so installed Windows and Linux AppImage builds update
 # themselves from the newest release here and never from upstream T3 Code.
+# verify_app_update tries that after each release, from the release before it and
+# from the oldest one with a feed.
 # macOS refuses to install unsigned updates (Squirrel.Mac needs a Developer ID
 # signature), so the Mac app only says that a newer dmg is out and links to it.
 # latest-arm64-mac.yml and latest-x64-mac.yml each name the version of the dmg
@@ -59,6 +61,7 @@ on:
       - "packages/**"
       - "scripts/build-cli-archive.ts"
       - "scripts/build-desktop-artifact.ts"
+      - "scripts/fork-app-update/**"
       - "scripts/fork-egress/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/fork-desktop-build.yml"
@@ -851,3 +854,111 @@ jobs:
           "$root/update/home/runtime/versions/$older/t3$exe" update --base-dir "$root/update/home" --yes "$VERSION"
           expect "$root/update/home" "$VERSION"
           echo "::notice::t3 update went from $older to $VERSION on ${{ matrix.platform }}."
+
+  # Installs an older release, clicks through its update to the newest one, and looks at
+  # what comes back (scripts/fork-app-update/check.ts). It reads the published feed as any
+  # installed copy does. It runs after Publish, so it never holds a release back: red here
+  # means that installed copies may not get this release. Not for macOS, whose unsigned
+  # builds cannot install updates.
+  # 0.1.1021 is the oldest release that has an update feed.
+  verify_app_update:
+    name: Update the app from the release ${{ matrix.from }} (${{ matrix.system }})
+    needs: [bundle, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [before, 0.1.1021]
+        system: [Linux, Windows]
+        include:
+          - system: Linux
+            runner: ubuntu-24.04
+            asset: M3-Code-Linux-x64.AppImage
+          - system: Windows
+            runner: windows-2025
+            asset: M3-Code-Windows-x64-Setup.exe
+    env:
+      VERSION: ${{ needs.bundle.outputs.version }}
+      ASSET: ${{ matrix.asset }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      # Only to see from outside that a window is open. The check says so when it cannot.
+      - name: Install window tools
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends x11-utils imagemagick
+
+      - name: Get the older release
+        id: older
+        shell: bash
+        env:
+          FROM: ${{ matrix.from }}
+        run: |
+          set -euo pipefail
+          # The app follows releases/latest. GitHub can take a moment to show a new one there.
+          latest() {
+            curl -fsSL -H 'Accept: application/json' "https://github.com/$GITHUB_REPOSITORY/releases/latest" |
+              jq -r '.tag_name | ltrimstr("m3code-desktop-v")' || true
+          }
+          for attempt in {1..24}; do
+            now="$(latest)"
+            if [[ "$now" =~ ^[0-9.]+$ && "$(printf '%s\n' "$VERSION" "$now" | sort -V | tail -n 1)" == "$now" ]]; then break; fi
+            if (( attempt == 24 )); then echo "::error::releases/latest is still '$now', not $VERSION"; exit 1; fi
+            sleep 5
+          done
+
+          # Newest first; "before" takes the first one older than this release.
+          from="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            .[] | select(.draft | not) | select(any(.assets[]; .name == env.ASSET))
+            | .tag_name | select(test("^m3code-desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+            | ltrimstr("m3code-desktop-v") | select(env.FROM == "before" or . == env.FROM)' |
+            jq -Rrn '[inputs | select((split(".") | map(tonumber)) < (env.VERSION | split(".") | map(tonumber)))]
+              | sort_by(split(".") | map(tonumber)) | last // empty')"
+          if [[ -z "$from" ]]; then
+            echo "::warning::No older release ($FROM) with $ASSET, so the update was not tried."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if gh release download "m3code-desktop-v$from" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir older --clobber; then break; fi
+            if (( attempt == 3 )); then echo "::error::Could not download $from"; exit 1; fi
+            sleep $(( attempt * 10 ))
+          done
+          echo "version=$from" >> "$GITHUB_OUTPUT"
+
+      - name: Let the older app update itself
+        if: steps.older.outputs.version != ''
+        shell: bash
+        env:
+          FROM: ${{ steps.older.outputs.version }}
+        run: |
+          set -euo pipefail
+          run=()
+          if [[ "$RUNNER_OS" == Linux ]]; then run=(xvfb-run -a -s "-screen 0 1600x1000x24"); fi
+          "${run[@]}" node scripts/fork-app-update/check.ts --installer "older/$ASSET" --from "$FROM" --to "$VERSION" --out "$RUNNER_TEMP/app-update"
+
+      - name: Keep the record
+        if: ${{ !cancelled() && steps.older.outputs.version != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-update-${{ matrix.system }}-${{ matrix.from }}
+          path: ${{ runner.temp }}/app-update
+          if-no-files-found: ignore
+          retention-days: 14
