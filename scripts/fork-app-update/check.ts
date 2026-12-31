@@ -27,6 +27,7 @@ const { installer, from, to } = values;
 if (!installer || !from || !to)
   throw new Error("Usage: check.ts --installer <file> --from <version> --to <version> [--out dir]");
 
+// oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone Node tooling has no Effect runtime.
 const windows = process.platform === "win32";
 const FIXTURE_DB = NodePath.resolve(
   import.meta.dirname,
