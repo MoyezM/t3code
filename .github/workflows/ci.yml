@@ -234,6 +234,16 @@ jobs:
           done
           exit "$failed"
 
+      # Runs even when a check above failed, so one run reports both.
+      - name: Require GitHub to credit every co-author
+        # Fork: a sync brings in upstream's commits and is merged with a merge commit, not squashed.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !startsWith(github.head_ref, 'sync/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/co-author-credit.mjs
+
   build:
     permissions:
       contents: read
