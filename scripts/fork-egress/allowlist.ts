@@ -19,6 +19,11 @@ export const ALLOWLIST: ReadonlyArray<AllowedHost> = [
     reason: "T3 Connect's sign-in page, only once someone opens it (startClerkOnSignIn.ts)",
     onlyDuring: SIGN_IN_STEP,
   },
+  {
+    host: "img.clerk.com",
+    reason: "the pictures on that sign-in page, from Clerk, the company that runs it",
+    onlyDuring: SIGN_IN_STEP,
+  },
   { host: "redirector.gvt1.com", reason: "Chromium's spell-check dictionaries, from Google" },
   { host: "*.gvt1.com", reason: "Google's download servers for those dictionaries" },
   { host: "t2.gstatic.com", reason: "Google's icon service, for the icon beside a web link" },
