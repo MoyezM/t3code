@@ -180,6 +180,29 @@ function screenshot(name: string) {
   if (taken.status !== 0) say(`no screenshot of ${name}`);
 }
 
+/** Whether the app shows a window, seen from outside. Undefined when this machine cannot tell. */
+function showsWindow(program: string) {
+  if (windows) {
+    const name = NodePath.basename(program, ".exe").replaceAll("'", "''");
+    const titles = NodeChildProcess.spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        `(Get-Process -Name '${name}' -ErrorAction Ignore).MainWindowTitle`,
+      ],
+      { encoding: "utf8" },
+    ).stdout;
+    return titles.trim() !== "";
+  }
+  const tree = NodeChildProcess.spawnSync("xwininfo", ["-root", "-tree"], { encoding: "utf8" });
+  if (tree.status !== 0) return undefined;
+  // The app's first window is far larger than the helper windows every Electron app makes.
+  return tree.stdout
+    .split("\n")
+    .some((line) => /M3 Code/.test(line) && Number(/ (\d+)x\d+\+/.exec(line)?.[1] ?? 0) > 400);
+}
+
 let browser: Browser | undefined;
 let page: Page | undefined;
 
@@ -227,18 +250,20 @@ async function untilState(
   fits: (state: DesktopUpdateState) => boolean,
 ) {
   let last = "";
-  return until(what, ms, async () => {
+  const state = await until(what, ms, async () => {
     const state = await readState(view);
     const now = describe(state);
     if (now !== last) say(`  ${now}`);
     last = now;
-    if (state.errorContext === "download" || state.errorContext === "install")
-      throw new Error(`The app reports: ${now}`);
-    return fits(state) ? state : undefined;
+    return fits(state) || failed(state) ? state : undefined;
   }).catch((error: unknown) => {
     throw new Error(`${error instanceof Error ? error.message : error} (${last})`);
   });
+  return state;
 }
+
+const failed = (state: DesktopUpdateState) =>
+  state.errorContext === "download" || state.errorContext === "install";
 
 const updateButton = (view: Page) => view.locator("[data-sidebar-update] button").first();
 
@@ -274,12 +299,17 @@ try {
   begin("downloading the update");
   // Only a computer that is always on downloads by itself; others wait for this click.
   if (found.status === "available") await updateButton(view).click({ timeout: MINUTE });
-  const ready = await untilState(
-    view,
-    "the download",
-    10 * MINUTE,
-    (state) => state.status === "downloaded",
-  );
+  const download = () =>
+    untilState(view, "the download", 10 * MINUTE, (state) => state.status === "downloaded");
+  let ready = await download();
+  if (failed(ready)) {
+    // The button then says "Click to retry". Once, for a connection that broke off.
+    say("  the download failed, clicking the button again");
+    await updateButton(view).click({ timeout: MINUTE });
+    await until("the second try", MINUTE, async () => !failed(await readState(view)));
+    ready = await download();
+    if (failed(ready)) throw new Error(`The app reports, twice: ${describe(ready)}`);
+  }
   await view.screenshot({ path: NodePath.join(out, "2-downloaded.png") });
 
   begin("clicking the button that installs the update");
@@ -304,6 +334,9 @@ try {
   await browser?.close().catch(() => undefined);
   await pause(10_000);
   screenshot("4-reopened");
+  const shown = showsWindow(program);
+  if (shown === false) throw new Error("The updated app runs again, but shows no window");
+  if (shown === undefined) say("  this machine cannot tell whether a window is shown");
   if ((await runningBackend())?.pid !== reopened.pid)
     throw new Error("The updated app reopened, but its server did not stay up");
 
@@ -323,14 +356,10 @@ try {
   const checkedBefore = (await readState(view)).checkedAt;
   await until("the check button", MINUTE, () => again.isEnabled());
   await again.click({ timeout: MINUTE });
-  const final = await untilState(
-    view,
-    "the second check",
-    4 * MINUTE,
-    (state) =>
-      state.checkedAt !== checkedBefore &&
-      (state.status === "up-to-date" || state.availableVersion !== null),
-  );
+  const checked = (state: DesktopUpdateState) =>
+    state.checkedAt !== checkedBefore &&
+    (state.status === "up-to-date" || state.availableVersion !== null);
+  const final = await untilState(view, "the second check", 4 * MINUTE, checked);
   await pause(1_000);
   await view.screenshot({ path: NodePath.join(out, "5-checked-again.png") });
   if (final.notAppliedVersion !== undefined)
