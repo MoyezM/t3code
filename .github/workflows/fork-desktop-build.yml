@@ -24,23 +24,28 @@ name: Fork desktop build
 # waits about 15 minutes ends "not acquired by Runner of type hosted". So each
 # Mac arch starts on its own pool (arm64 on macos-15, x64 on macos-15-intel)
 # and, if that job doesn't succeed, retries once on the other pool. Publish
-# still runs when a Mac build is missing: it carries that dmg over from the
-# previous release, so the Windows and Linux links always update and the Mac
-# links never break. The run then shows failed even though it published.
+# waits for none of them: it goes out once Windows, Linux and the network check
+# are done, with the dmgs of the previous release, so the Mac links never break.
+# add_mac then puts the new Mac builds into that same release and corrects its
+# notes; a Mac build that is still missing stays carried over. It finishes even
+# when a newer push cancels the run. A run can show failed because of a first Mac
+# job even though everything was published.
 #
 # The release also carries the self-contained `t3` command: archives named
 # t3-<version>-<platform>.tar.gz or .zip and a SHA256SUMS that lists them.
 # scripts/install.sh, `t3 update`, the background service and SSH hosts download
 # these. Linux x64 and Windows x64 are always there. Linux arm64 and macOS arm64
 # are best effort and are left out when their job fails: an archive is never
-# carried over, because its name and contents belong to one version. There is no
+# carried over, because its name and contents belong to one version. The macOS one
+# comes with add_mac, so a new release has none for the first minutes. There is no
 # macOS x64 archive (see scripts/build-cli-archive.ts).
 #
 # GitHub's Mac shortage can last days (Dec 24-25 2026: no Mac runner on any
 # run, macos-15, macos-15-intel, macos-26 and macos-latest alike; macos-13
-# and macos-14 are retired). So a schedule re-runs the build every 4 hours,
-# but only while the latest release says a dmg was carried over; otherwise
-# the gate job skips everything.
+# and macos-14 are retired). So every 4 hours a schedule looks at the latest
+# release. While its notes say a dmg was carried over, and no push build is on its
+# way, it builds only that dmg, from that release's commit and with its version,
+# and add_mac puts it there. It never publishes a release of its own.
 
 on:
   push:
@@ -75,8 +80,8 @@ permissions:
   contents: read
 
 jobs:
-  # On the schedule, build only while the latest release carries over a dmg
-  # from an older build. Pushes and manual runs always build.
+  # Pushes and manual runs build everything. The schedule builds only the Mac
+  # builds that the latest release still carries over from an older one.
   gate:
     name: Check for carried-over Mac builds
     if: github.repository == 'MoyezM/t3code'
@@ -84,6 +89,13 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
+      # true: add Mac builds to the release that is already out, publish nothing.
+      mac_only: ${{ steps.check.outputs.mac_only }}
+      mac_arm64: ${{ steps.check.outputs.mac_arm64 }}
+      mac_x64: ${{ steps.check.outputs.mac_x64 }}
+      # The commit to build, and its version when a release has fixed it already.
+      ref: ${{ steps.check.outputs.ref }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - id: check
         shell: bash
@@ -92,18 +104,39 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_OUTPUT"; }
           if [[ "$EVENT" != schedule ]]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
+            say build=true; say mac_only=false; say mac_arm64=true; say mac_x64=true
+            say "ref=$GITHUB_SHA"
             exit 0
           fi
-          body="$(gh release view --repo "$GITHUB_REPOSITORY" --json body --jq .body || true)"
-          if grep -q "carried over from the previous release" <<<"$body"; then
-            echo "Latest release carries over a Mac build; rebuilding."
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          else
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          tag="$(jq -r .tag_name <<<"$release")"
+          ref="$(jq -r .target_commitish <<<"$release")"
+          # Publish and .github/scripts/fork-mac-release.cjs write and read this line.
+          carried="$(jq -r '.body // ""' <<<"$release" | grep "carried over from the previous release: " || true)"
+          if [[ -z "$carried" ]]; then
             echo "Latest release has fresh Mac builds; nothing to do."
-            echo "build=false" >> "$GITHUB_OUTPUT"
+            say build=false
+            exit 0
           fi
+          if [[ ! "$tag" =~ ^m3code-desktop-v[0-9]+\.[0-9]+\.[0-9]+$ || ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The latest release is $tag at $ref, not a desktop release of a known commit."
+            exit 1
+          fi
+          # A push build under way brings its own Mac builds to that release or a newer one.
+          running="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fork-desktop-build.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.event != "schedule" and .status != "completed")] | length')"
+          if (( running > 0 )); then
+            echo "$tag carries over a Mac build, and a push build is under way; leaving it to that."
+            say build=false
+            exit 0
+          fi
+          echo "$tag carries over a Mac build; building it."
+          say build=true; say mac_only=true
+          say "mac_arm64=$([[ "$carried" == *M3-Code-macOS-arm64.dmg* ]] && echo true || echo false)"
+          say "mac_x64=$([[ "$carried" == *M3-Code-macOS-x64.dmg* ]] && echo true || echo false)"
+          say "ref=$ref"; say "version=${tag#m3code-desktop-v}"
 
   bundle:
     name: Build JS bundle
@@ -121,6 +154,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ needs.gate.outputs.ref }}
           sparse-checkout: |
             /*
             !/.repos/
@@ -134,12 +168,19 @@ jobs:
       # Plain semver so the update feed applies: upstream's major.minor and a
       # patch of 1000 + this workflow's run number, which only grows. It stays
       # clear of the -preview/-nightly/-pr forms that switch the feed off, and
-      # each part stays under 65535 for the Windows file version.
+      # each part stays under 65535 for the Windows file version. A Mac build made
+      # for a release that is already out takes that release's version.
       - id: version
         name: Resolve version
         shell: bash
+        env:
+          RELEASED: ${{ needs.gate.outputs.version }}
         run: |
           set -euo pipefail
+          if [[ -n "$RELEASED" ]]; then
+            echo "version=$RELEASED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           base="$(node -p "require('./apps/desktop/package.json').version")"
           IFS=. read -r major minor _ <<<"${base%%-*}"
           echo "version=${major}.${minor}.$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
@@ -188,11 +229,12 @@ jobs:
 
   desktop_mac_arm64:
     name: Desktop macOS arm64
-    needs: [bundle]
+    needs: [gate, bundle]
+    if: needs.gate.outputs.mac_arm64 == 'true'
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -214,11 +256,12 @@ jobs:
 
   desktop_mac_x64:
     name: Desktop macOS x64
-    needs: [bundle]
+    needs: [gate, bundle]
+    if: needs.gate.outputs.mac_x64 == 'true'
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -239,12 +282,12 @@ jobs:
   # (usually "not acquired": no hosted runner free for ~15 min).
   desktop_mac_arm64_retry:
     name: Desktop macOS arm64 (retry)
-    needs: [bundle, desktop_mac_arm64]
-    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_mac_arm64.result != 'success' }}
+    needs: [gate, bundle, desktop_mac_arm64]
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.gate.outputs.mac_arm64 == 'true' && needs.desktop_mac_arm64.result != 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -263,12 +306,12 @@ jobs:
 
   desktop_mac_x64_retry:
     name: Desktop macOS x64 (retry)
-    needs: [bundle, desktop_mac_x64]
-    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_mac_x64.result != 'success' }}
+    needs: [gate, bundle, desktop_mac_x64]
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.gate.outputs.mac_x64 == 'true' && needs.desktop_mac_x64.result != 'success' }}
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -286,11 +329,12 @@ jobs:
 
   desktop_linux_x64:
     name: Desktop Linux x64
-    needs: [bundle]
+    needs: [gate, bundle]
+    if: needs.gate.outputs.mac_only != 'true'
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -312,11 +356,12 @@ jobs:
   # Publish waits for this job but does not need it to succeed.
   desktop_linux_arm64:
     name: Desktop Linux arm64
-    needs: [bundle]
+    needs: [gate, bundle]
+    if: needs.gate.outputs.mac_only != 'true'
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -334,11 +379,12 @@ jobs:
 
   desktop_win_x64:
     name: Desktop Windows x64
-    needs: [bundle]
+    needs: [gate, bundle]
+    if: needs.gate.outputs.mac_only != 'true'
     uses: ./.github/workflows/release-desktop.yml
     with:
       version: ${{ needs.bundle.outputs.version }}
-      ref: ${{ github.sha }}
+      ref: ${{ needs.gate.outputs.ref }}
       release_channel: latest
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
@@ -413,24 +459,13 @@ jobs:
 
   publish:
     name: Publish release
-    needs:
-      [
-        bundle,
-        desktop_mac_arm64,
-        desktop_mac_arm64_retry,
-        desktop_mac_x64,
-        desktop_mac_x64_retry,
-        desktop_linux_x64,
-        desktop_linux_arm64,
-        desktop_win_x64,
-        egress,
-      ]
-    # Runs when Windows and Linux x64 built, even if a Mac or Linux arm64 build is missing,
+    # Not the Mac jobs: add_mac brings their builds.
+    needs: [bundle, desktop_linux_x64, desktop_linux_arm64, desktop_win_x64, egress]
+    # Runs when Windows and Linux x64 built, even if the Linux arm64 build is missing,
     # unless the network check saw a host nobody expected.
     if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' && needs.egress.outputs.verdict != 'unexpected' }}
-    # One publish at a time, across push and scheduled runs. Two at once both carry a
-    # missing dmg over from the release before them, so the later one can replace a Mac
-    # build the other has just published with an older one.
+    # One publish or add_mac at a time, across push and scheduled runs. Publish carries the
+    # dmgs over from the release before it, so that one must not change meanwhile.
     concurrency:
       group: fork-desktop-publish
       cancel-in-progress: false
@@ -454,8 +489,8 @@ jobs:
           path: cli
 
       # Fixed names, so releases/latest/download/<name> is a stable link.
-      # A Mac build that is missing (no runner on either pool) is carried over
-      # from the previous release, so its latest/download link keeps working.
+      # A Mac build that is not ready is carried over from the previous release, so
+      # its latest/download link keeps working until add_mac brings the new one.
       - name: Name release assets
         shell: bash
         env:
@@ -465,6 +500,28 @@ jobs:
           ls -R builds || true
           mkdir -p assets
           : > carried.txt
+          carry() { # <dmg> <update feed>
+            # Newest first. Older ones are only for a release whose dmg cannot be had.
+            local tag attempt
+            for tag in $releases; do
+              for attempt in 1 2 3; do
+                if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$1" --dir assets --clobber; then
+                  echo "$1 is carried over from $tag."
+                  # The dmg keeps its own version, so the app offers it only to older installs.
+                  # Without a feed the app offers nothing.
+                  gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$2" --dir assets --clobber ||
+                    echo "::warning::$tag gave no $2."
+                  return 0
+                fi
+                sleep $(( attempt * 5 ))
+              done
+              echo "::warning::$tag gave no $1."
+            done
+            return 1
+          }
+          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 20 --json tagName --jq '
+            [.[].tagName | select(test("^m3code-desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+            | sort_by(ltrimstr("m3code-desktop-v") | split(".") | map(tonumber)) | reverse | .[:4][]')"
           pick() { # <dir> <glob> <name> [carry <update feed>]
             shopt -s nullglob
             local files=(builds/$1/$2)
@@ -476,13 +533,8 @@ jobs:
               fi
               return
             fi
-            if [[ "${4:-}" == carry ]] && gh release download --repo "$GITHUB_REPOSITORY" --pattern "$3" --dir assets; then
-              echo "::warning::No new $3 in this run; carried over from the previous release."
+            if [[ "${4:-}" == carry ]] && carry "$3" "$5"; then
               echo "$3" >> carried.txt
-              # The dmg keeps its own version, so the app offers it only to older installs. A
-              # release from before the Mac feeds has none: then this one goes out without.
-              gh release download --repo "$GITHUB_REPOSITORY" --pattern "$5" --dir assets ||
-                echo "::warning::The previous release has no $5."
               return
             fi
             echo "::error::No $2 in $1"; exit 1
@@ -597,7 +649,7 @@ jobs:
           add cli-linux-x64 linux-x64 tar.gz ubuntu-24.04
           add cli-win-x64 win32-x64 zip windows-2025
           add cli-linux-arm64 linux-arm64 tar.gz ubuntu-24.04-arm optional
-          # Tested by its build job. No check here, so no wait for a Mac runner.
+          # Tested by its build job. Usually not ready yet: then add_mac brings it.
           add cli-mac-arm64 darwin-arm64 tar.gz "" optional
           (cd assets && sha256sum "${archives[@]}" > SHA256SUMS && cat SHA256SUMS)
           echo "checks=[$(IFS=,; echo "${checks[*]}")]" >> "$GITHUB_OUTPUT"
@@ -625,7 +677,7 @@ jobs:
           if [[ -s carried.txt ]]; then
             {
               echo
-              echo "Not rebuilt this time (no macOS runner was free), carried over from the previous release: $(paste -sd, carried.txt | sed 's/,/, /g')."
+              echo "The macOS builds of this version are added here when they are ready. Until then, carried over from the previous release: $(paste -sd, carried.txt | sed 's/,/, /g')."
             } >> notes.md
           fi
           cat >> notes.md <<NOTES
@@ -671,6 +723,56 @@ jobs:
             fi
           done
           echo "::notice title=Release::https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+
+  # Adds the Mac builds of this run to its release, or on the schedule to the release
+  # they were built for. always(): a newer push cancels the run, but a finished Mac
+  # build still goes out, and a swap of files is not cut off in the middle. For the
+  # same reason each step runs unless one before it failed, cancelled or not.
+  add_mac:
+    name: Add Mac builds
+    needs:
+      [
+        gate,
+        bundle,
+        publish,
+        desktop_mac_arm64,
+        desktop_mac_arm64_retry,
+        desktop_mac_x64,
+        desktop_mac_x64_retry,
+      ]
+    if: >-
+      ${{ always()
+      && (needs.publish.result == 'success' || needs.gate.outputs.mac_only == 'true')
+      && (needs.desktop_mac_arm64.result == 'success' || needs.desktop_mac_arm64_retry.result == 'success'
+      || needs.desktop_mac_x64.result == 'success' || needs.desktop_mac_x64_retry.result == 'success') }}
+    concurrency:
+      group: fork-desktop-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        if: ${{ !failure() }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download Mac builds
+        if: ${{ !failure() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{desktop,cli}-mac-*"
+          path: builds
+
+      - name: Add them to the release
+        if: ${{ !failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: node .github/scripts/fork-mac-release.cjs builds
 
   # Installs `t3` from the release just published, the way people do. A failure
   # here does not undo the release: it says the command-line download is broken.
