@@ -2,6 +2,7 @@ import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 
 import { setBackgroundUse } from "../src/connection/backgroundUse.ts";
 import * as Story from "../testkit/story/Story.ts";
