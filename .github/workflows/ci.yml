@@ -154,8 +154,10 @@ jobs:
           git init -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           # A hung HTTPS fetch otherwise consumes the whole job without reaching the retries.
-          fetch() { timeout -k 5 45 git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
-          fetch || { sleep 5 && fetch; } || { sleep 10 && fetch; }
+          # Fork: each retry waits longer, because GitHub-hosted runners sometimes need more
+          # than upstream's 45 seconds and three equal limits then all fail.
+          fetch() { timeout -k 5 "$1" git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
+          fetch 45 || { sleep 5 && fetch 120; } || { sleep 10 && fetch 240; }
           git sparse-checkout set --no-cone --stdin <<< "$SPARSE_PATTERNS"
           git -c checkout.workers=0 checkout --detach FETCH_HEAD
 
