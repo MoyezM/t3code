@@ -142,7 +142,8 @@ function assertFeedsMatch(files) {
   }
 }
 function assertWhole(files) {
-  for (const name of [ARM, X64, "SHA256SUMS"]) assert.ok(files[name], `${name} is missing`);
+  for (const name of [ARM, X64, "SHA256SUMS", ...Object.keys(DMGS)])
+    assert.ok(files[name], `${name} is missing`);
   assertFeedsMatch(files);
   if (files.SHA256SUMS.includes(ARCHIVE)) assert.equal(files[ARCHIVE], "archive");
 }

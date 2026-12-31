@@ -466,9 +466,12 @@ jobs:
     if: ${{ !cancelled() && needs.bundle.result == 'success' && needs.desktop_linux_x64.result == 'success' && needs.desktop_win_x64.result == 'success' && needs.egress.outputs.verdict != 'unexpected' }}
     # One publish or add_mac at a time, across push and scheduled runs. Publish carries the
     # dmgs over from the release before it, so that one must not change meanwhile.
+    # queue: max keeps every waiting job. By default a second one waiting cancels the first,
+    # and a cancelled Publish means no release.
     concurrency:
       group: fork-desktop-publish
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -748,6 +751,7 @@ jobs:
     concurrency:
       group: fork-desktop-publish
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

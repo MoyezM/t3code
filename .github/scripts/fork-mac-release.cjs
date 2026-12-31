@@ -127,7 +127,7 @@ function editor(github, releaseId, { log, wait }) {
       (assets) => github.rename(assets.get(`${name}.old`).id, name),
     );
 
-  /** Replaces `main`, and `feed` that describes it. On failure the previous pair is back in place. */
+  /** Replaces `main`, and `feed` that describes it. A failure ends with the old pair or the new one. */
   async function replace(main, feed) {
     const names = [main, feed].filter(Boolean).map(({ name }) => name);
     // Left by a job that was killed in the middle.
@@ -152,8 +152,14 @@ function editor(github, releaseId, { log, wait }) {
       await show(main.name, staged.get(`${main.name}.new`).id);
       if (feed) await show(feed.name, staged.get(`${feed.name}.new`).id);
     } catch (error) {
-      const assets = await restore(main.name);
-      if (feed && assets.get(main.name)?.id === before) await restore(feed.name);
+      let assets = await restore(main.name);
+      if (feed) {
+        const staged = assets.get(`${feed.name}.new`);
+        // The feed goes with the dmg that is there now. When that is the new one, the old feed
+        // must not come back. If this fails too, the staged files stay for the next run.
+        if (assets.get(main.name)?.id === before) await restore(feed.name);
+        else if (staged) assets = await show(feed.name, staged.id);
+      }
       await tidy(names);
       // The last answer can get lost after everything went through.
       if (!placed(assets)) throw error;
