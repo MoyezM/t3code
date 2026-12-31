@@ -1,25 +1,30 @@
 import { passkeys } from "@clerk/electron/passkeys";
 import { ClerkProvider, useClerk } from "@clerk/electron/react";
 import { clerkUIScriptUrl } from "@clerk/react/internal";
-import { type ReactNode, useEffect } from "react";
+import { type ComponentProps, type ReactNode, use, useEffect } from "react";
 
 import { ManagedRelayAuthProvider } from "../../cloud/managedAuth";
 import { clerkAppearance } from "./clerkAppearance";
 import { forgetSignedOutClient } from "./forgetSignedOutClient";
 import { preloadClerkScript } from "./preloadClerkScript";
+import { clerkBridge, holdClerk, readSavedSignIn, startClerkOnSignIn } from "./startClerkOnSignIn";
 
-/** What @clerk/electron's preload script puts on the window; the package does not type it. */
-type ClerkBridgeWindow = Window & {
-  readonly __clerk_internal_electron?: {
-    readonly tokenCache: { readonly clearToken: (key: string) => Promise<void> };
-  };
-};
+const savedSignIn = readSavedSignIn().then((saved) => {
+  if (!saved) holdClerk();
+  return saved;
+});
+
+// Clerk's own way to say "signed out" before it has loaded. It says "loading" otherwise.
+const SIGNED_OUT = { userId: null, sessionId: null } as unknown as NonNullable<
+  ComponentProps<typeof ClerkProvider>["initialState"]
+>;
 
 function ForgetSignedOutClient() {
   const clerk = useClerk();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- watches Clerk's answers for the provider's lifetime
   useEffect(() => {
-    const bridge = (window as ClerkBridgeWindow).__clerk_internal_electron;
+    startClerkOnSignIn(clerk);
+    const bridge = clerkBridge();
     return bridge && forgetSignedOutClient(clerk, bridge.tokenCache.clearToken);
   }, [clerk]);
   return null;
@@ -34,9 +39,16 @@ export default function ElectronManagedAuthShell({
   readonly publishableKey: string;
   readonly children: ReactNode;
 }) {
-  preloadClerkScript(clerkUIScriptUrl({ publishableKey }));
+  // M3 Code (fork): T3 Connect's login service hears nothing until someone signs in.
+  const signedOut = !use(savedSignIn);
+  if (!signedOut) preloadClerkScript(clerkUIScriptUrl({ publishableKey }));
   return (
-    <ClerkProvider appearance={clerkAppearance} publishableKey={publishableKey} passkeys={passkeys}>
+    <ClerkProvider
+      appearance={clerkAppearance}
+      publishableKey={publishableKey}
+      passkeys={passkeys}
+      {...(signedOut ? { initialState: SIGNED_OUT } : {})}
+    >
       <ForgetSignedOutClient />
       <ManagedRelayAuthProvider>{children}</ManagedRelayAuthProvider>
     </ClerkProvider>

@@ -3,6 +3,9 @@
 // traces or a lasting id is removed from the app instead.
 import type { AllowedHost } from "./analyze.ts";
 
+/** The step of drive.ts that begins to sign in to T3 Connect. */
+export const SIGN_IN_STEP = "open T3 Connect's sign-in";
+
 export const ALLOWLIST: ReadonlyArray<AllowedHost> = [
   { host: "github.com", reason: "update check, and the dictation cleanup model" },
   { host: "release-assets.githubusercontent.com", reason: "files of GitHub releases" },
@@ -13,7 +16,8 @@ export const ALLOWLIST: ReadonlyArray<AllowedHost> = [
   { host: "api.github.com", reason: "the price list again, when raw.githubusercontent.com fails" },
   {
     host: "clerk.t3.codes",
-    reason: "T3 Connect's sign-in page; a signed-out app keeps no token (forgetSignedOutClient.ts)",
+    reason: "T3 Connect's sign-in page, only once someone opens it (startClerkOnSignIn.ts)",
+    onlyDuring: SIGN_IN_STEP,
   },
   { host: "redirector.gvt1.com", reason: "Chromium's spell-check dictionaries, from Google" },
   { host: "*.gvt1.com", reason: "Google's download servers for those dictionaries" },

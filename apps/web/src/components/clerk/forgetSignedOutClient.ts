@@ -3,7 +3,7 @@ import { isClientFromClerkApi } from "@t3tools/client-runtime/relay";
 
 // Private to @clerk/electron, which saves T3 Connect's client token under this name and sends it
 // back on every later start, also when nobody ever signed in.
-const CLIENT_TOKEN_KEY = "__clerk_client_jwt";
+export const CLIENT_TOKEN_KEY = "__clerk_client_jwt";
 
 interface ClerkClientState {
   readonly client?:

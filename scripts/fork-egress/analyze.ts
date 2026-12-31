@@ -5,6 +5,8 @@ export interface AllowedHost {
   /** An exact host name, or `*.example.com` for every name under example.com. */
   readonly host: string;
   readonly reason: string;
+  /** The one step that may contact it. Contact at any other time is unexpected. */
+  readonly onlyDuring?: string;
 }
 
 /** `tshark -T fields` columns, in order. `check.ts` asks for exactly these. */
@@ -42,6 +44,8 @@ export interface ObservedHost {
   readonly destinations: ReadonlyArray<string>;
   readonly processes: ReadonlyArray<string>;
   readonly firstSeen: number;
+  /** When each lookup, connection and TLS greeting for it was seen, in seconds. */
+  readonly seenAt: ReadonlyArray<number>;
   readonly reason: string | undefined;
 }
 
@@ -90,15 +94,19 @@ export function observeHosts(input: {
   const namesByIp = new Map<string, Set<string>>();
   const hosts = new Map<
     string,
-    { destinations: Set<string>; processes: Set<string>; firstSeen: number }
+    { destinations: Set<string>; processes: Set<string>; seenAt: number[] }
   >();
-  const flows = new Map<string, { ip: string; port: number; time: number; sni: Set<string> }>();
-  const see = (host: string, time: number) => {
+  const flows = new Map<
+    string,
+    { ip: string; port: number; times: number[]; sni: Map<string, number[]> }
+  >();
+  const see = (host: string, times: ReadonlyArray<number>) => {
     let entry = hosts.get(host);
     if (!entry) {
-      entry = { destinations: new Set(), processes: new Set(), firstSeen: time };
+      entry = { destinations: new Set(), processes: new Set(), seenAt: [] };
       hosts.set(host, entry);
     }
+    entry.seenAt.push(...times);
     return entry;
   };
 
@@ -123,7 +131,7 @@ export function observeHosts(input: {
     const port = Number((tcpPort || udpPort || "0").split(",")[0]);
     if (ip === input.nameserver && port === 53) {
       for (const name of names) {
-        const entry = see(name, at);
+        const entry = see(name, [at]);
         const asker = input.connects.findLast(
           (connect) =>
             connect.ip === input.nameserver &&
@@ -136,22 +144,23 @@ export function observeHosts(input: {
       continue;
     }
     const key = `${ip} ${port}`;
-    const flow = flows.get(key) ?? { ip, port, time: at, sni: new Set<string>() };
-    for (const name of (sni ?? "").split(",").filter(Boolean)) flow.sni.add(normalizeHost(name));
+    const flow = flows.get(key) ?? { ip, port, times: [], sni: new Map<string, number[]>() };
+    flow.times.push(at);
+    for (const name of (sni ?? "").split(",").filter(Boolean).map(normalizeHost))
+      flow.sni.set(name, [...(flow.sni.get(name) ?? []), at]);
     flows.set(key, flow);
   }
 
   for (const flow of flows.values()) {
     const names =
       flow.sni.size > 0
-        ? flow.sni
+        ? flow.sni.keys()
         : (namesByIp.get(flow.ip) ?? new Set([`${flow.ip}:${flow.port}`]));
     const processes = input.connects
       .filter((connect) => connect.ip === flow.ip && connect.port === flow.port)
       .map((connect) => connect.process);
     for (const name of names) {
-      const entry = see(name, flow.time);
-      entry.firstSeen = Math.min(entry.firstSeen, flow.time);
+      const entry = see(name, flow.sni.get(name) ?? flow.times);
       entry.destinations.add(`${flow.ip}:${flow.port}`);
       for (const process of processes) entry.processes.add(process);
     }
@@ -162,7 +171,8 @@ export function observeHosts(input: {
       host,
       destinations: [...entry.destinations].sort(),
       processes: [...entry.processes].sort(),
-      firstSeen: entry.firstSeen,
+      firstSeen: Math.min(...entry.seenAt),
+      seenAt: entry.seenAt.sort((left, right) => left - right),
       reason: allowedReason(host, input.allowlist),
     }))
     .sort((left, right) => left.host.localeCompare(right.host));
@@ -174,6 +184,26 @@ export interface Step {
   /** The check is only worth calling done when every required step ran. */
   readonly required: boolean;
   readonly detail?: string | undefined;
+  /** When it ran, in seconds. */
+  readonly from?: number;
+  readonly to?: number;
+}
+
+/** Takes the reason away from a host that was contacted outside the step it is allowed in. */
+export function limitToSteps(
+  hosts: ReadonlyArray<ObservedHost>,
+  steps: ReadonlyArray<Step>,
+  allowlist: ReadonlyArray<AllowedHost>,
+): ObservedHost[] {
+  return hosts.map((host) => {
+    const name = allowlist.find((entry) => entry.host === host.host)?.onlyDuring;
+    if (name === undefined) return host;
+    const step = steps.find((entry) => entry.name === name);
+    const { from = Infinity, to = -Infinity } = step ?? {};
+    return host.seenAt.every((time) => time >= from && time <= to)
+      ? host
+      : { ...host, reason: undefined };
+  });
 }
 
 export type Verdict = "clean" | "unexpected" | "not-checked";

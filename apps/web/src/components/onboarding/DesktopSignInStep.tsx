@@ -14,6 +14,7 @@ import { useClientSettings, useClientSettingsHydrationStatus } from "../../hooks
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
+import { startClerk } from "../clerk/startClerkOnSignIn";
 import { GitHubIcon, GoogleIcon } from "../Icons";
 import { Button, InlineButton } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
@@ -129,7 +130,8 @@ function SignedOutGate({
   // A failed Clerk load leaves nothing to sign in with; local setup goes on.
   if (clerk.status === "error" || (isLoaded && isSignedIn)) return children;
   // Undefined while Clerk loads, so no method is clickable before it is known to work.
-  const methods = isLoaded ? availableMethods(clerk) : undefined;
+  // M3 Code (fork): signed out, Clerk loads only once a method is clicked.
+  const methods = !isLoaded ? undefined : clerk.loaded ? availableMethods(clerk) : likelyMethods();
   if (methods?.length === 0) return children;
   return <SignInPage methods={methods} onSkip={onSkip} />;
 }
@@ -242,11 +244,13 @@ function SignInPage({
       });
       return;
     }
-    void attempt((isCurrent) =>
-      method === "passkey"
+    void attempt(async (isCurrent) => {
+      await startClerk(clerk);
+      if (!isCurrent()) return;
+      await (method === "passkey"
         ? signInWithPasskey(isCurrent)
-        : signInWithProvider(method === "github" ? "oauth_github" : "oauth_google", isCurrent),
-    );
+        : signInWithProvider(method === "github" ? "oauth_github" : "oauth_google", isCurrent));
+    });
   };
 
   const buttons = {

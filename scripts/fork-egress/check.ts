@@ -19,6 +19,7 @@ import * as NodeUtil from "node:util";
 import { ALLOWLIST } from "./allowlist.ts";
 import {
   decide,
+  limitToSteps,
   observeHosts,
   parseConnects,
   TSHARK_FIELDS,
@@ -315,6 +316,7 @@ try {
     steps = readOr<Step[]>([], "The list of steps", () =>
       JSON.parse(NodeFS.readFileSync(stepsFile, "utf8")),
     );
+  hosts = limitToSteps(hosts, steps, ALLOWLIST);
 } catch (error) {
   recorderProblems.push(error instanceof Error ? error.message : String(error));
 }
@@ -329,6 +331,11 @@ NodeFS.writeFileSync(
 );
 
 const cell = (text: string) => text.replaceAll("|", "\\|");
+// A listed host can still be unexpected: contacted outside the one step that may contact it.
+const unexpectedWhy = (host: string) => {
+  const during = ALLOWLIST.find((entry) => entry.host === host)?.onlyDuring;
+  return during === undefined ? "**not on the list**" : `**allowed only during: ${during}**`;
+};
 const summary = [
   "## Network check (Linux desktop app and t3 server)",
   "",
@@ -344,7 +351,7 @@ const summary = [
   "|---|---|---|---|",
   ...hosts.map(
     (host) =>
-      `| ${host.host} | ${cell(host.reason ?? "**not on the list**")} | ${cell(host.processes.join(", ") || "unknown")} | ${host.destinations.slice(0, 4).join(", ") || "looked up only"} |`,
+      `| ${host.host} | ${cell(host.reason ?? unexpectedWhy(host.host))} | ${cell(host.processes.join(", ") || "unknown")} | ${host.destinations.slice(0, 4).join(", ") || "looked up only"} |`,
   ),
   "",
   "What ran:",
