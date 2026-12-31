@@ -22,7 +22,7 @@ import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -1173,6 +1173,8 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
       </RightPanelSheet>
     </RegistryContext.Provider>
   );
+  // Fork: measuring these files can take longer than waitFor's default second.
+  const SLOW_RUNNER = { timeout: 10_000 };
   const scroller = () => document.querySelector<HTMLElement>(".diff-render-surface")!;
   const savedLine = () => {
     const file = [...document.querySelectorAll("diffs-container")].find((item) =>
@@ -1189,26 +1191,33 @@ it("reopens a sheet at the line it was left on in a file past the first batch", 
   };
   {
     await using _screen = await render(panel());
+    // Fork: the viewer hears of a scroll a frame after it is set. A sheet closed before that saves
+    // the previous position, so on a slow GitHub runner it reopened at another line.
+    let reportedTop = -1;
+    const report = () => (reportedTop = scroller().scrollTop);
+    window.addEventListener("scroll", report, { capture: true });
+    onTestFinished(() => window.removeEventListener("scroll", report, { capture: true }));
     await vi.waitFor(() => {
       const offset = lineOffset();
       if (offset === null) scroller().scrollTop = scroller().scrollHeight;
       else if (offset !== -40) scroller().scrollTop += offset + 40;
       expect(offset).toBe(-40);
-    });
+      expect(reportedTop).toBe(scroller().scrollTop);
+    }, SLOW_RUNNER);
   }
   await using _reopened = await render(panel());
   await vi.waitFor(() => {
     const offset = lineOffset();
     expect(offset).not.toBeNull();
     expect(Math.abs(offset!)).toBeLessThan(20);
-  });
+  }, SLOW_RUNNER);
   // A scope change keeps the panel mounted and replaces only its viewer.
   await act(() => useDiffPanelStore.getState().selectGitScope(context.threadRef, "unstaged"));
-  await vi.waitFor(() => expect(savedLine()).toBeNull());
+  await vi.waitFor(() => expect(savedLine()).toBeNull(), SLOW_RUNNER);
   await act(() => useDiffPanelStore.getState().selectGitScope(context.threadRef, "branch"));
   await vi.waitFor(() => {
     const offset = lineOffset();
     expect(offset).not.toBeNull();
     expect(Math.abs(offset!)).toBeLessThan(20);
-  });
+  }, SLOW_RUNNER);
 });
