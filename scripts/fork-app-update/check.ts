@@ -149,20 +149,24 @@ function appProcesses(program: string) {
     .map(Number);
 }
 
+function signal(pid: number, name: NodeJS.Signals) {
+  try {
+    process.kill(pid, name);
+  } catch (error) {
+    // Closing one of the app's processes ends others, so this one may be gone already.
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
 async function closeApp(program: string) {
   if (appProcesses(program).length === 0) return;
   if (windows)
     NodeChildProcess.spawnSync("taskkill", ["/IM", NodePath.basename(program)], {
       stdio: "ignore",
     });
-  else for (const pid of appProcesses(program)) process.kill(pid, "SIGTERM");
+  else for (const pid of appProcesses(program)) signal(pid, "SIGTERM");
   await until("the app to close", 15_000, () => appProcesses(program).length === 0).catch(() => {
-    for (const pid of appProcesses(program))
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {
-        // It ended in between.
-      }
+    for (const pid of appProcesses(program)) signal(pid, "SIGKILL");
   });
   await until("the app to end", 15_000, () => appProcesses(program).length === 0);
 }
@@ -270,6 +274,7 @@ const updateButton = (view: Page) => view.locator("[data-sidebar-update] button"
 let failure: string | undefined;
 let program = "";
 let result = "";
+let windowUnchecked = false;
 try {
   begin(`installing ${from}`);
   program = install(NodePath.resolve(installer));
@@ -336,7 +341,8 @@ try {
   screenshot("4-reopened");
   const shown = showsWindow(program);
   if (shown === false) throw new Error("The updated app runs again, but shows no window");
-  if (shown === undefined) say("  this machine cannot tell whether a window is shown");
+  windowUnchecked = shown === undefined;
+  if (windowUnchecked) say("  this machine cannot tell whether a window is shown");
   if ((await runningBackend())?.pid !== reopened.pid)
     throw new Error("The updated app reopened, but its server did not stay up");
 
@@ -352,14 +358,34 @@ try {
   begin("checking for updates again");
   await view.evaluate(() => (window.location.hash = "/settings/about"));
   const again = view.getByRole("button", { name: /^(Check for Updates|Up to Date)$/ });
-  await again.waitFor({ timeout: MINUTE });
-  const checkedBefore = (await readState(view)).checkedAt;
-  await until("the check button", MINUTE, () => again.isEnabled());
-  await again.click({ timeout: MINUTE });
-  const checked = (state: DesktopUpdateState) =>
-    state.checkedAt !== checkedBefore &&
-    (state.status === "up-to-date" || state.availableVersion !== null);
-  const final = await untilState(view, "the second check", 4 * MINUTE, checked);
+  // The app also looks by itself, 15 seconds after it starts. When that finds a release newer than
+  // this one, the button says Download or Install instead, and there is nothing left to click.
+  const offered = (state: DesktopUpdateState) =>
+    state.availableVersion !== null ? state : undefined;
+  let final = await until("the check button", 2 * MINUTE, async () => {
+    const offer = offered(await readState(view));
+    if (offer) return { offer };
+    return (await again.isVisible()) && (await again.isEnabled()) ? { offer } : undefined;
+  }).then(({ offer }) => offer);
+  if (!final) {
+    const checkedBefore = (await readState(view)).checkedAt;
+    final = await again.click({ timeout: 10_000 }).then(
+      () => undefined,
+      async (error: unknown) => {
+        const offer = offered(await readState(view));
+        if (offer) return offer;
+        throw error;
+      },
+    );
+    final ??= await untilState(
+      view,
+      "the second check",
+      4 * MINUTE,
+      (state) =>
+        state.checkedAt !== checkedBefore &&
+        (state.status === "up-to-date" || state.availableVersion !== null),
+    );
+  }
   await pause(1_000);
   await view.screenshot({ path: NodePath.join(out, "5-checked-again.png") });
   if (final.notAppliedVersion !== undefined)
@@ -370,7 +396,7 @@ try {
     final.status === "up-to-date"
       ? "then said it was up to date"
       : `then offered ${final.availableVersion}, released meanwhile`;
-  result = `${from} updated itself to ${target}, reopened ${seconds}s after the click, kept its thread, ${end}.`;
+  result = `${from} updated itself to ${target}, reopened ${seconds}s after the click, kept its thread, ${end}.${windowUnchecked ? " Whether it showed a window when it reopened was not checked." : ""}`;
 } catch (error) {
   failure = `Failed while ${step}: ${error instanceof Error ? error.message : error}`;
   await page
@@ -387,7 +413,7 @@ try {
 
 const line = `${windows ? "Windows" : "Linux"}: ${failure ?? result}`;
 console.log(
-  `::${failure ? "error" : "notice"} title=App update check::${line.replaceAll("%", "%25").replace(/\r?\n/g, "%0A")}`,
+  `::${failure ? "error" : windowUnchecked ? "warning" : "notice"} title=App update check::${line.replaceAll("%", "%25").replace(/\r?\n/g, "%0A")}`,
 );
 if (process.env.GITHUB_STEP_SUMMARY)
   NodeFS.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
