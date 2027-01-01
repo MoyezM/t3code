@@ -23,7 +23,7 @@ M3 Code drives the coding agents already set up on your computer: Claude Code, C
 - **Its own name, icon and builds.** Downloads and update links lead here, never to T3 Code's app.
 - **Otherwise the same.** Changes from T3 Code are merged in regularly.
 
-M3 Code keeps T3 Code's data folder (`~/.t3`), and only one server can use it at a time. If you use both apps, don't run their servers together.
+M3 Code uses T3 Code's data folder (`~/.t3`). You can install both apps, and they show the same threads, but only one can be open at a time. M3 Code can also upgrade the shared data to a version T3 Code cannot open until it is updated. [Use M3 Code beside T3 Code](./docs/user/install.md#use-m3-code-beside-t3-code) has the details.
 
 ## Install
 

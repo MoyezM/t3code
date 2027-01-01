@@ -463,7 +463,7 @@ describe("DesktopClerk", () => {
       Effect.sync(() => relaunched.resolve(execPath)),
     );
     const messages: Array<[Electron.MessageBoxOptions, unknown]> = [];
-    const responses = [1, 0, 0];
+    const responses = [1, 1, 0, 0];
     const errorShown = Promise.withResolvers<void>();
     const electronApp = {
       whenReady: Effect.void,
@@ -490,7 +490,7 @@ describe("DesktopClerk", () => {
     return Effect.gen(function* () {
       const clerk = yield* DesktopClerk.DesktopClerk;
       assert.deepEqual(requestSingleInstanceLockMock.mock.calls, [
-        [{ stageLabel: "Beta", execPath: "/opt/T3-Beta.AppImage" }],
+        [{ stageLabel: "Beta", execPath: "/opt/T3-Beta.AppImage", app: "M3 Code" }],
       ]);
       yield* clerk.configure({ relaunch });
 
@@ -509,6 +509,15 @@ describe("DesktopClerk", () => {
       yield* Effect.yieldNow;
       assert.equal(relaunch.mock.calls.length, 0);
 
+      // M3 Code fork: T3 Code is another app on the same profile, also in the same channel.
+      const sameChannel = { stageLabel: "Beta", execPath: "/opt/T3-Code.AppImage" };
+      listeners.get("second-instance")!({}, ["t3"], "/tmp", { ...sameChannel, app: "M3 Code" });
+      yield* Effect.yieldNow;
+      assert.equal(messages.length, 1);
+      listeners.get("second-instance")!({}, ["t3"], "/tmp", sameChannel);
+      yield* Effect.yieldNow;
+      assert.include(messages[1]?.[0].message, "T3 Code (Beta)");
+
       // A missing launcher keeps this channel running and lets the user retry.
       listeners.get("second-instance")!({}, ["nightly"], "/tmp", nightly);
       yield* Effect.promise(() => errorShown.promise);
@@ -521,7 +530,7 @@ describe("DesktopClerk", () => {
       assert.equal(yield* Effect.promise(() => relaunched.promise), nightly.execPath);
       listeners.get("second-instance")!({}, ["nightly"], "/tmp", nightly);
       yield* Effect.yieldNow;
-      assert.equal(messages.length, 3);
+      assert.equal(messages.length, 4);
       const [prompt, owner] = messages[0]!;
       assert.deepInclude(prompt, { defaultId: 1, cancelId: 1 });
       assert.equal(owner, mainWindow);

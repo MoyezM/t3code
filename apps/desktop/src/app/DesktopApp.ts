@@ -40,6 +40,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopStartupRecovery from "./DesktopStartupRecovery.ts";
 import * as DesktopState from "./DesktopState.ts";
+import * as DesktopT3CodeNeighbor from "./DesktopT3CodeNeighbor.ts";
 import * as DesktopRemoteUpdates from "../updates/DesktopRemoteUpdates.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopSnapShot from "../snapShot/DesktopSnapShot.ts";
@@ -258,7 +259,9 @@ const startLocalBackend = Effect.gen(function* () {
     yield* (yield* DesktopApplicationMenu.DesktopApplicationMenu).applySavedLanguage;
     const dialog = yield* ElectronDialog.ElectronDialog;
     if (Option.isSome(owner) && owner.value.serviceManaged) {
-      const { response } = yield* dialog.showMessageBox(DesktopHomeOwner.serviceOwnedHomePrompt());
+      const { response } = yield* dialog.showMessageBox(
+        DesktopHomeOwner.serviceOwnedHomePrompt(owner.value),
+      );
       if (response === DesktopHomeOwner.TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE) {
         // bootstrap reads the setting again and opens the window without a local backend.
         yield* desktopSettings.setLocalEnvironmentEnabled(false);
@@ -273,6 +276,16 @@ const startLocalBackend = Effect.gen(function* () {
     }
     yield* (yield* ElectronApp.ElectronApp).quit;
     return false;
+  }
+  if (!wslOwnsHome) {
+    const shareThreads = yield* DesktopT3CodeNeighbor.confirmSharingT3CodeThreads(
+      DesktopCliShim.launcherPath(environment),
+      (yield* DesktopApplicationMenu.DesktopApplicationMenu).applySavedLanguage,
+    );
+    if (!shareThreads) {
+      yield* (yield* ElectronApp.ElectronApp).quit;
+      return false;
+    }
   }
 
   const backendPortSelection = yield* resolveDesktopBackendPort(environment.configuredBackendPort);
@@ -464,6 +477,9 @@ const startup = Effect.gen(function* () {
   yield* appIdentity.configure;
   // Sets canInstallUpdates, which the backend bootstrap payload reads.
   yield* updates.configure;
+  yield* Effect.forkScoped(
+    DesktopT3CodeNeighbor.removeOldUpdateDownloads((yield* HostProcess.Environment).LOCALAPPDATA),
+  );
   yield* DesktopRemoteUpdates.listen;
   yield* DesktopStartupRecovery.listen;
   // Resolve the saved frontend alongside the backend so the first window usually loads it.

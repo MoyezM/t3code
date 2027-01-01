@@ -92,14 +92,20 @@ function install(file: string) {
     return target;
   }
   NodeChildProcess.execFileSync(file, ["/S"], { timeout: 5 * MINUTE, stdio: "inherit" });
+  return installedOnWindows();
+}
+
+/** The one installed copy. Builds up to 0.1.1096 went to another folder, so an update can move it. */
+function installedOnWindows() {
   const programs = NodePath.join(process.env.LOCALAPPDATA!, "Programs");
-  for (const folder of NodeFS.readdirSync(programs)) {
-    const name = NodeFS.readdirSync(NodePath.join(programs, folder)).find((entry) =>
-      /^M3 Code.*\.exe$/.test(entry),
-    );
-    if (name) return NodePath.join(programs, folder, name);
-  }
-  throw new Error(`The installer left no M3 Code program under ${programs}`);
+  const found = NodeFS.readdirSync(programs).flatMap((folder) =>
+    NodeFS.readdirSync(NodePath.join(programs, folder))
+      .filter((entry) => /^M3 Code.*\.exe$/.test(entry))
+      .map((entry) => NodePath.join(programs, folder, entry)),
+  );
+  if (found.length !== 1)
+    throw new Error(`Expected one M3 Code under ${programs}, found: ${found.join(", ") || "none"}`);
+  return found[0]!;
 }
 
 interface Backend {
@@ -339,6 +345,8 @@ try {
   await browser?.close().catch(() => undefined);
   await pause(10_000);
   screenshot("4-reopened");
+  if (windows) program = installedOnWindows();
+  say(`  ${program}`);
   const shown = showsWindow(program);
   if (shown === false) throw new Error("The updated app runs again, but shows no window");
   windowUnchecked = shown === undefined;

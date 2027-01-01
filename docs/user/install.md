@@ -23,6 +23,19 @@ The builds are not signed, so your system warns you the first time:
 
 Windows and Linux installs update themselves. On macOS, the app says when a new version is out. Download the new dmg and replace the app. Mac apps from before this notice was added need [one manual download](./updating.md#update-the-desktop-app).
 
+### Use M3 Code beside T3 Code
+
+You can install both desktop apps on one computer. They share one set of threads, settings and sign-ins, so:
+
+- **Open one at a time.** If T3 Code is open, M3 Code asks you to quit it first. If M3 Code is open and you start T3 Code, M3 Code asks whether to switch.
+- **T3 Code may have to wait for an update.** M3 Code can upgrade the thread database before T3 Code's release has the same upgrade. T3 Code then says that it could not start, until you install a version that has it. Your threads are kept and open in M3 Code meanwhile. If T3 Code's desktop app is installed, M3 Code asks once before it opens its threads.
+- **T3 Code's background service keeps its place.** While it runs, M3 Code cannot start its own server. M3 Code offers to open without one, and you can then connect to the service in **Settings → Environments**. It is T3 Code's server, with [T3 Code's telemetry](./telemetry.md). To use M3 Code's server instead, run `t3 service uninstall` first.
+- **The `t3` command stays with the app that set it up first**, for as long as that app is installed.
+
+On Windows, M3 Code 0.1.1096 and older and T3 Code replaced each other when installed. Newer versions don't. If one of them went missing that way, install it again. Its threads are still there.
+
+Both apps together were tried on Windows and Linux, not on a Mac.
+
 ### The `t3` command
 
 The desktop app includes the `t3` command and sets it up on first launch, unless you already have another `t3`. Manage it under **Settings → About → t3 command**. Use **Add to PATH** if needed, then open a new terminal.

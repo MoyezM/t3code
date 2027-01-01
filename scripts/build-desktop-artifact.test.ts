@@ -1120,6 +1120,19 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     );
   });
 
+  // M3 Code fork: with T3 Code's id, each Windows installer removes the other app.
+  it.effect("gives the Windows app its own id and keeps the others", () =>
+    Effect.gen(function* () {
+      const appId = (platform: "win" | "linux" | "mac", target: string) =>
+        createBuildConfig(platform, target, "0.1.1100", false, false, undefined, undefined).pipe(
+          Effect.map((config) => config.appId),
+        );
+      assert.equal(yield* appId("win", "nsis"), "com.moyezm.m3code");
+      assert.equal(yield* appId("linux", "AppImage"), "com.t3tools.t3code");
+      assert.equal(yield* appId("mac", "dmg"), "com.t3tools.t3code");
+    }),
+  );
+
   it.effect("signs Windows builds with signtool on Windows and the jsign hook elsewhere", () =>
     Effect.gen(function* () {
       const signedWinConfig = (hostPlatform: string) =>
