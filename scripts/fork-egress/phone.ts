@@ -49,10 +49,13 @@ const SCHEME = "m3code-preview";
 const SERVER_PORT = 3773;
 /** The computer that runs the emulator, as the emulated phone sees it. */
 const COMPUTER = "10.0.2.2";
-// Documentation hosts and a documentation address, none of them on the list.
+// Documentation hosts and a documentation address, none of them on the list. Each name is used for
+// one purpose only: Android remembers what it looked up, and a second contact then shows no name.
+const WARM_UP_HOST = "www.example.com";
 const CONTROL_HOST = "example.com";
 const CONTROL_ADDRESS = "192.0.2.1:4443";
 const OTHER_APP_HOST = "example.org";
+const LAST_HOST = "www.example.org";
 const SHELL_UID = 2000;
 // Android gives the app its user id when it is installed. A first install and removal would change
 // what the real first start does, so the controls use an id that no app has.
@@ -201,7 +204,7 @@ async function startPhone() {
     shell(`settings put global ${scale} 0`);
   shell("svc power stayon true");
   // Right after a start the phone finds no names yet.
-  await reachAs(CONTROL_UID, CONTROL_HOST);
+  await reachAs(CONTROL_UID, WARM_UP_HOST);
 }
 
 /** Has Android hand over every packet that starts a contact, with the user id that sent it. */
@@ -563,12 +566,12 @@ try {
   if (!appUid) throw new Error("The app's user id was not found.");
   if (values.plant) await reachAs(appUid, values.plant);
   // The recorder has to have worked until the end.
-  await reachAs(SHELL_UID, OTHER_APP_HOST);
+  await reachAs(SHELL_UID, LAST_HOST);
   const recording = await stop();
   recorderProblems.push(...recording.problems);
   NodeFS.writeFileSync(NodePath.join(out, "packets.tsv"), recording.packets);
   const byUid = splitByUid(recording.packets);
-  if (!observe(byUid.get(SHELL_UID) ?? "").some((host) => host.host === OTHER_APP_HOST))
+  if (!observe(byUid.get(SHELL_UID) ?? "").some((host) => host.host === LAST_HOST))
     recorderProblems.push("The recorder saw nothing of the last control connection.");
   packetsMissing = recorderProblems.length > 0;
   hosts = limitToSteps(observe(byUid.get(appUid) ?? ""), steps, PHONE_ALLOWLIST);
