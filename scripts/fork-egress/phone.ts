@@ -165,10 +165,16 @@ async function startPhone() {
     }
   };
   await until("the phone to start", 300_000, ready);
-  adb("root");
-  await pause(3_000);
-  await until("the phone after adb root", TIMEOUT, ready);
-  if (!shell("id").includes("uid=0")) throw new Error("This SDK image does not allow adb root.");
+  // The connection drops while it changes user, also on the way in.
+  await until("adb root, which the SDK image has to allow", TIMEOUT, async () => {
+    try {
+      adb("root");
+      await pause(3_000);
+      return ready() && shell("id").includes("uid=0");
+    } catch {
+      return false;
+    }
+  });
   // Lookups stay readable: no DNS over TLS, and nothing else about the network changes.
   shell("settings put global private_dns_mode off");
   for (const scale of ["window_animation_scale", "transition_animation_scale"])
@@ -300,6 +306,12 @@ const openLink = (path: string) =>
 const openApp = () =>
   shell(`monkey -p ${PACKAGE} -c android.intent.category.LAUNCHER 1 >/dev/null`);
 
+/** One line, with what the command itself said last. */
+const reasonOf = (error: unknown) => {
+  const text = (error instanceof Error ? error.message : String(error)).trim();
+  return text.replace(/\s*\n\s*/g, " ").slice(-400);
+};
+
 const steps: Step[] = [];
 const started = Date.now();
 /** Phone clock minus this computer's clock, in seconds, since the packets carry the phone's. */
@@ -312,7 +324,7 @@ async function step(name: string, required: boolean, work: () => Promise<string 
     detail = (await work()) || undefined;
   } catch (error) {
     ok = false;
-    detail = (error instanceof Error ? error.message : String(error)).split("\n")[0]!.slice(0, 400);
+    detail = reasonOf(error);
     try {
       screenshot(`failed-${steps.length}`);
       NodeFS.writeFileSync(
@@ -332,9 +344,24 @@ function settingsPages() {
   return [...source.matchAll(/(?:linking|path): "(settings\/[\w/-]+)"/g)].map((match) => match[1]!);
 }
 
+async function installTheApp() {
+  // A phone that has just started refuses for a while.
+  let refusal = "";
+  await until("the phone to take the app", 180_000, () => {
+    try {
+      adb("install", "-g", NodePath.resolve(values.apk!));
+      return true;
+    } catch (error) {
+      if (refusal !== (refusal = reasonOf(error))) console.log(refusal);
+      return false;
+    }
+  }).catch((error: unknown) => {
+    throw new Error(`${reasonOf(error)}: ${refusal}`);
+  });
+}
+
 async function useTheApp(code: string) {
-  await step("install and open the app", true, async () => {
-    adb("install", "-g", NodePath.resolve(values.apk!));
+  await step("open the app", true, async () => {
     openApp();
     await waitForText(/No environments|Add environment/);
     await pause(5_000);
@@ -476,7 +503,9 @@ try {
   console.log("Control passed: contacts are recorded, refused, and told apart by app.");
 
   const stop = await startRecorder("app");
+  await installTheApp();
   await useTheApp(code);
+  NodeFS.writeFileSync(NodePath.join(out, "logcat.txt"), adb("logcat", "-d"));
   const appUid = Number(
     /uid:(\d+)/.exec(shell(`pm list packages -U ${PACKAGE} | grep ':${PACKAGE} '`))?.[1],
   );
