@@ -15,6 +15,8 @@ import { MAX_HANDOFF_BUNDLE_BYTES } from "./HandoffGit.ts";
 const gzip = NodeUtil.promisify(NodeZlib.gzip);
 const gunzip = NodeUtil.promisify(NodeZlib.gunzip);
 const MAX_ENTRIES = 10_000;
+// tar holds every parent path of every queued entry, so a short archive of deep names costs gigabytes.
+const MAX_PARENT_PATH_LENGTH = 64 * 1024 * 1024;
 const tooLarge = new ThreadHandoffError({
   reason: "refused",
   message: "The No project folder exceeds the move limit of 50 MiB or 10,000 entries.",
@@ -26,6 +28,7 @@ const invalidName = (name: string) =>
   name === ".." ||
   name.toLowerCase() === ".git" ||
   name.includes("\\") ||
+  name.includes("\0") ||
   name.includes(":");
 
 const unsupported = new ThreadHandoffError({
@@ -162,6 +165,7 @@ export const forUpload = Effect.fn("HandoffScratch.forUpload")(function* (
 export const unpack = Effect.fn("HandoffScratch.unpack")(function* (file: string, cwd: string) {
   const paths = new Set<string>();
   let bytes = 0;
+  let parentPathLength = 0;
   let refused = false;
   const invalid = new OrchestratorMcpFailure({
     code: "invalid_request",
@@ -190,12 +194,17 @@ export const unpack = Effect.fn("HandoffScratch.unpack")(function* (file: string
       filter: (name, entry) => {
         const relative = name.replace(/^\.\//, "").replace(/\/$/, "");
         if (name === "./" && "type" in entry && entry.type === "Directory") return false;
+        const segments = relative.split("/");
         bytes += entry.size;
+        parentPathLength += relative.length * segments.length;
         if (
           !("type" in entry) ||
           (entry.type !== "File" && entry.type !== "Directory") ||
           ((entry.mode ?? 0) & 0o7000) !== 0 ||
-          relative.split("/").some(invalidName) ||
+          // A global header can give any entry a link target, which tar reserves unchecked.
+          entry.linkpath ||
+          segments.some(invalidName) ||
+          parentPathLength > MAX_PARENT_PATH_LENGTH ||
           paths.has(relative) ||
           paths.size >= MAX_ENTRIES ||
           bytes > MAX_HANDOFF_BUNDLE_BYTES

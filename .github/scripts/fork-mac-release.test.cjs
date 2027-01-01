@@ -164,6 +164,21 @@ test("adds both Mac builds and the archive", async () => {
   assert.equal(github.body("0.1.12"), "Build.\n\nWindows.\n");
 });
 
+test("adds a lone archive, and nothing twice", async () => {
+  const github = fakeGithub({ releases: [published()], latest: "0.1.12" });
+  const folders = run({ archive: "archive" });
+  assert.deepEqual(await add(github, folders), []);
+  const files = github.files("0.1.12");
+  assertWhole(files);
+  assert.equal(files[ARCHIVE], "archive");
+  assert.match(files.SHA256SUMS, new RegExp(`${ARCHIVE}\\n$`));
+  assert.equal(files[ARM], "old arm");
+  assert.equal(github.body("0.1.12"), notes([ARM, X64]));
+  const before = github.seen.length;
+  await add(github, folders);
+  assert.equal(github.seen.length, before);
+});
+
 test("leaves a missing Mac build carried over, and says so", async () => {
   const github = fakeGithub({ releases: [published()], latest: "0.1.12" });
   await add(github, run({ x64: "new x64" }));

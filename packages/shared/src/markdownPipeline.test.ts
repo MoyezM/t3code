@@ -823,3 +823,7 @@ it("keeps fence meta on code blocks nested in block containers", () => {
   visit(processor.runSync(processor.parse(markdown), markdown) as Root);
   expect(metas).toEqual(["title=a.ts", "title=b.ts"]);
 });
+
+it("reads HTML with unpaired surrogates in it", () => {
+  expect(chatMarkdownImageSources("<div>\udc00\udc00</div>\n\n![a](a.png)")).toEqual(["a.png"]);
+});
