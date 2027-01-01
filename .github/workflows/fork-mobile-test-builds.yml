@@ -228,7 +228,7 @@ jobs:
           curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
           node .github/scripts/check-phone-apk.cjs M3-Code-Android.apk
           case "$EGRESS" in
-            clean) network="Network check: on an emulator, this build contacted only expected hosts (pairing, a thread, every settings page)." ;;
+            clean) network="Network check: on an emulator, this build contacted only expected hosts (pairing, a thread, settings)." ;;
             *) network="Network check: not checked. The check could not finish, so nothing is known about the hosts this build contacts." ;;
           esac
           cat > notes.md <<NOTES

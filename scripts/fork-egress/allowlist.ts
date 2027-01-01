@@ -48,5 +48,4 @@ export const PHONE_ALLOWLIST: ReadonlyArray<AllowedHost> = [
   },
   { host: "github.com", reason: "the check for a newer APK" },
   { host: "release-assets.githubusercontent.com", reason: "files of GitHub releases" },
-  { host: "t2.gstatic.com", reason: "Google's icon service, for the icon beside a web link" },
 ];

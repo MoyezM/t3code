@@ -414,6 +414,12 @@ function unpackLibraries() {
   );
 }
 
+function userIdOfTheApp() {
+  const uid = /uid:(\d+)/.exec(shell(`pm list packages -U ${PACKAGE} | grep ':${PACKAGE} '; true`));
+  if (!uid) throw new Error("The app's user id was not found.");
+  return Number(uid[1]);
+}
+
 async function useTheApp(code: string) {
   await step("open the app", true, async () => {
     openApp();
@@ -557,24 +563,28 @@ try {
   console.log("Control passed: contacts are recorded, refused, and told apart by app.");
 
   const stop = await startRecorder("app");
-  await installTheApp();
-  await useTheApp(code);
-  NodeFS.writeFileSync(NodePath.join(out, "logcat.txt"), adb("logcat", "-d"));
-  const appUid = Number(
-    /uid:(\d+)/.exec(shell(`pm list packages -U ${PACKAGE} | grep ':${PACKAGE} '`))?.[1],
-  );
-  if (!appUid) throw new Error("The app's user id was not found.");
-  if (values.plant) await reachAs(appUid, values.plant);
-  // The recorder has to have worked until the end.
-  await reachAs(SHELL_UID, LAST_HOST);
+  // Whatever breaks off in here, what was recorded until then still counts.
+  try {
+    await installTheApp();
+    await useTheApp(code);
+    if (values.plant) await reachAs(userIdOfTheApp(), values.plant);
+    // The recorder has to have worked until the end.
+    await reachAs(SHELL_UID, LAST_HOST);
+  } catch (error) {
+    recorderProblems.push(reasonOf(error));
+  }
   const recording = await stop();
-  recorderProblems.push(...recording.problems);
   NodeFS.writeFileSync(NodePath.join(out, "packets.tsv"), recording.packets);
   const byUid = splitByUid(recording.packets);
-  if (!observe(byUid.get(SHELL_UID) ?? "").some((host) => host.host === LAST_HOST))
-    recorderProblems.push("The recorder saw nothing of the last control connection.");
-  packetsMissing = recorderProblems.length > 0;
+  const lastSeen = observe(byUid.get(SHELL_UID) ?? "").some((host) => host.host === LAST_HOST);
+  recorderProblems.push(
+    ...recording.problems,
+    ...(lastSeen ? [] : ["The recorder saw nothing of the last control connection."]),
+  );
+  packetsMissing = recording.problems.length > 0 || !lastSeen;
+  const appUid = userIdOfTheApp();
   hosts = limitToSteps(observe(byUid.get(appUid) ?? ""), steps, PHONE_ALLOWLIST);
+  NodeFS.writeFileSync(NodePath.join(out, "logcat.txt"), adb("logcat", "-d"));
 
   const packages = new Map<number, string[]>();
   for (const [, name, uid] of shell("pm list packages -U").matchAll(/package:(\S+) uid:(\d+)/g))
@@ -608,6 +618,9 @@ try {
 }
 
 const { verdict, problems } = decide({ recorderProblems, packetsMissing, steps, hosts });
+// First of all, so that no trouble with the report can hide it.
+if (process.env.GITHUB_OUTPUT)
+  NodeFS.appendFileSync(process.env.GITHUB_OUTPUT, `verdict=${verdict}\n`);
 NodeFS.writeFileSync(
   NodePath.join(out, "report.json"),
   `${JSON.stringify({ verdict, problems, hosts, lookedUpOnly, others, steps }, null, 2)}\n`,
@@ -661,8 +674,6 @@ const summary = [
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY)
   NodeFS.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-if (process.env.GITHUB_OUTPUT)
-  NodeFS.appendFileSync(process.env.GITHUB_OUTPUT, `verdict=${verdict}\n`);
 if (verdict === "unexpected")
   for (const host of hosts.filter((entry) => entry.reason === undefined))
     console.log(
