@@ -532,6 +532,21 @@ jobs:
         if: *test_desktop
         run: vp run --filter @t3tools/desktop ensure:electron
 
+      # Fork: GitHub-hosted Ubuntu blocks the command sandbox that the Cursor tests start. Allow only
+      # that helper, with the profile from docs/user/providers-grok.md ("Sandbox blocked on Ubuntu").
+      - name: Allow Cursor's command sandbox
+        if: matrix.suite == 'packages'
+        run: |
+          sudo tee /etc/apparmor.d/t3-cursor-sandbox > /dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile t3-cursor-sandbox /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/t3-cursor-sandbox
+
       - name: Test preview artifact validation
         if: matrix.suite == 'packages'
         run: python3 -B .github/scripts/stage-preview-bundle.test.py
