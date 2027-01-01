@@ -1,8 +1,7 @@
-// M3 Code fork only: puts a run's Mac builds into a release people are downloading from
-// (fork-desktop-build.yml, job add_mac; fork-mac-archive.yml). So no file is deleted before its
-// replacement is there: it is uploaded as <name>.new, then renamed in. A feed is hidden while its
-// dmg is swapped, so it never names another dmg than the one beside it; the Mac app reads a
-// missing feed as "up to date".
+// M3 Code fork only: puts Mac builds into a release people are downloading from. So a file is
+// uploaded as <name>.new, then renamed in; none is deleted before its replacement is there. A feed
+// is hidden while its dmg is swapped, so it never names another dmg than the one beside it; the Mac
+// app reads a missing feed as "up to date".
 const { createHash } = require("node:crypto");
 const { openAsBlob, readdirSync } = require("node:fs");
 const path = require("node:path");
