@@ -1,0 +1,322 @@
+name: Fork Mac archive
+
+# M3 Code fork only. Builds the `t3` command for Apple silicon
+# (t3-<version>-darwin-arm64.tar.gz) for the latest desktop release and adds it there with
+# its line in SHA256SUMS. scripts/install.sh, `t3 update`, the background service and SSH
+# hosts download it from there.
+#
+# The archive has to be run on the kind of Mac it is for before anyone gets it, and
+# GitHub's Apple silicon runners are often all taken: a job then waits 15 minutes and ends
+# red. So this is not part of fork-desktop-build.yml, which starts it after each release.
+# The schedule tries again for as long as the latest release has no archive.
+#
+# How a run ends: cancelled means that no Mac came, and the schedule tries again. Red means
+# that something is broken: the archive was not built, or did not pass its checks.
+#
+# An archive belongs to one version: it is built from the release's own commit, and never
+# copied from another release.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "53 1-23/2 * * *"
+
+# One at a time. A run looks up the latest release when it starts, so one that waited
+# builds for the newest.
+concurrency:
+  group: fork-mac-archive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Check for a missing archive
+    if: github.repository == 'MoyezM/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      # The release to build for, empty when it has its archive.
+      version: ${{ steps.check.outputs.version }}
+      ref: ${{ steps.check.outputs.ref }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          tag="$(jq -r .tag_name <<<"$release")"
+          ref="$(jq -r .target_commitish <<<"$release")"
+          if [[ ! "$tag" =~ ^m3code-desktop-v[0-9]+\.[0-9]+\.[0-9]+$ || ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The latest release is $tag at $ref, not a desktop release of a known commit."
+            exit 1
+          fi
+          version="${tag#m3code-desktop-v}"
+          # Listed in SHA256SUMS, not only uploaded: installers go by that list.
+          sums="$(gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output -)"
+          if [[ "$sums" == *"t3-$version-darwin-arm64.tar.gz"* ]]; then
+            echo "$tag has its archive; nothing to do."
+            exit 0
+          fi
+          echo "$tag has no archive for Apple silicon; building it."
+          { echo "version=$version"; echo "ref=$ref"; } >> "$GITHUB_OUTPUT"
+
+  bundle:
+    name: Build JS bundle
+    needs: [gate]
+    if: needs.gate.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      clerk_publishable_key: ${{ steps.public_config.outputs.clerk_publishable_key }}
+      clerk_jwt_template: ${{ steps.public_config.outputs.clerk_jwt_template }}
+      clerk_cli_oauth_client_id: ${{ steps.public_config.outputs.clerk_cli_oauth_client_id }}
+      relay_url: ${{ steps.public_config.outputs.relay_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.gate.outputs.ref }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      # Public T3 Connect identifiers, as upstream's preview builds use.
+      - id: public_config
+        name: Resolve public config
+        shell: bash
+        run: |
+          set -euo pipefail
+          env_example() { sed -n "s|^T3CODE_$1=||p" .env.example; }
+          echo "clerk_publishable_key=$(env_example CLERK_PUBLISHABLE_KEY)" >> "$GITHUB_OUTPUT"
+          echo "clerk_jwt_template=$(env_example CLERK_JWT_TEMPLATE)" >> "$GITHUB_OUTPUT"
+          echo "clerk_cli_oauth_client_id=$(env_example CLERK_CLI_OAUTH_CLIENT_ID)" >> "$GITHUB_OUTPUT"
+          echo "relay_url=$(env_example RELAY_URL)" >> "$GITHUB_OUTPUT"
+
+      - name: Align package versions
+        run: node scripts/update-release-package-versions.ts "${{ needs.gate.outputs.version }}"
+
+      - name: Build JS bundle
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+          T3CODE_CLERK_PUBLISHABLE_KEY: ${{ steps.public_config.outputs.clerk_publishable_key }}
+          T3CODE_CLERK_JWT_TEMPLATE: ${{ steps.public_config.outputs.clerk_jwt_template }}
+          T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ steps.public_config.outputs.clerk_cli_oauth_client_id }}
+          T3CODE_RELAY_URL: ${{ steps.public_config.outputs.relay_url }}
+        run: vp run build:desktop:bundle
+
+      - name: Stage web asset manifest
+        shell: bash
+        run: |
+          manifest=apps/server/dist/client/.vite/manifest.json
+          if [[ -f "$manifest" ]]; then
+            cp "$manifest" apps/server/dist/client/vite-manifest.release.json
+          fi
+
+      - name: Upload JS bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: js-bundle
+          path: |
+            apps/server/dist
+            apps/desktop/dist-electron
+          if-no-files-found: error
+          retention-days: 1
+
+  # The steps are those of release-desktop.yml for cli_archive, without the signing that
+  # this fork has no keys for.
+  build:
+    name: Build t3 for Apple silicon
+    needs: [gate, bundle]
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      RUST_TARGET: aarch64-apple-darwin
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ needs.bundle.outputs.clerk_publishable_key }}
+      T3CODE_CLERK_JWT_TEMPLATE: ${{ needs.bundle.outputs.clerk_jwt_template }}
+      T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: ${{ needs.bundle.outputs.clerk_cli_oauth_client_id }}
+      T3CODE_RELAY_URL: ${{ needs.bundle.outputs.relay_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.gate.outputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Cache resource monitor
+        id: resource_monitor
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/${{ env.RUST_TARGET }}/release/t3-resource-monitor
+          key: resource-monitor-${{ env.RUST_TARGET }}-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: ${{ env.RUST_TARGET }}
+
+      - name: Build resource monitor
+        if: steps.resource_monitor.outputs.cache-hit != 'true'
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$RUST_TARGET"
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/scripts...
+          save-pnpm-store: false
+
+      - name: Download JS bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: js-bundle
+          path: apps
+
+      - name: Build the archive
+        shell: bash
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: |
+          set -euo pipefail
+          client=apps/server/dist/client
+          if [[ -f "$client/vite-manifest.release.json" ]]; then
+            mkdir -p "$client/.vite"
+            mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
+          fi
+          node scripts/update-release-package-versions.ts "$VERSION"
+          node scripts/apply-web-brand-assets.ts production "$client"
+          node apps/server/scripts/cli.ts build-exe --verbose
+          monitor="$RUNNER_TEMP/cli-resource-monitor/darwin-arm64"
+          mkdir -p "$monitor"
+          cp "native/resource-monitor/target/$RUST_TARGET/release/t3-resource-monitor" "$monitor/"
+          node scripts/build-cli-archive.ts --platform mac --arch arm64 --version "$VERSION" \
+            --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" --output-dir release-cli
+
+      - name: Run the archive
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$VERSION"
+
+      # What verify_cli does for the other systems, but before the release has the archive:
+      # from a local copy of the release folder, so a broken one never gets out.
+      - name: Install it, then update to it from an older release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="t3-$VERSION-darwin-arm64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/mirror/v$VERSION"
+          cp "release-cli/$archive" "$RUNNER_TEMP/mirror/v$VERSION/"
+          (cd "$RUNNER_TEMP/mirror/v$VERSION" && shasum -a 256 "$archive" | tee SHA256SUMS)
+          python3 -m http.server 47600 --bind 127.0.0.1 --directory "$RUNNER_TEMP/mirror" &
+          trap "kill $!" EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "http://127.0.0.1:47600/v$VERSION/SHA256SUMS"
+          mirror="T3CODE_RELEASE_BASE_URL=http://127.0.0.1:47600"
+          expect() { # <t3 home> <version>
+            local got
+            got="$("$1/runtime/versions/$2/t3" --version)"
+            echo "$got"
+            [[ "$got" == "t3 v$2" ]] || { echo "::error::Expected t3 v$2, got $got"; exit 1; }
+          }
+
+          root="$RUNNER_TEMP/exact"
+          env "$mirror" T3CODE_HOME="$root/home" T3CODE_INSTALL_BIN_DIR="$root/bin" T3CODE_VERSION="$VERSION" sh scripts/install.sh
+          expect "$root/home" "$VERSION"
+
+          older="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            [.[] | select(.draft | not) | select(.tag_name | startswith("m3code-desktop-v"))
+            | (.tag_name | ltrimstr("m3code-desktop-v")) as $v
+            | select(($v | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                and ($v | split(".") | map(tonumber)) < (env.VERSION | split(".") | map(tonumber)))
+            | select(any(.assets[]; .name == "t3-\($v)-darwin-arm64.tar.gz")) | $v][0] // empty')"
+          if [[ -z "$older" ]]; then
+            echo "::notice::No older release has t3 for Apple silicon, so t3 update was not tried."
+            exit 0
+          fi
+          root="$RUNNER_TEMP/update"
+          T3CODE_HOME="$root/home" T3CODE_INSTALL_BIN_DIR="$root/bin" T3CODE_VERSION="$older" sh scripts/install.sh
+          env "$mirror" "$root/home/runtime/versions/$older/t3" update --base-dir "$root/home" --yes "$VERSION"
+          expect "$root/home" "$VERSION"
+          echo "::notice::t3 update went from $older to $VERSION on darwin-arm64."
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-mac-arm64
+          path: release-cli/*
+          if-no-files-found: error
+          compression-level: 0
+
+  # Ends the run as cancelled before GitHub gives the waiting build up, which would end it
+  # red like a broken build.
+  no_runner:
+    name: Stop when no Mac comes
+    needs: [gate, bundle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in {1..26}; do
+            sleep 30
+            # A failed look counts as still waiting; nothing is decided on it.
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "Build t3 for Apple silicon") | .status' || true)"
+            if [[ "$state" == in_progress || "$state" == completed ]]; then
+              echo "A Mac took the build."
+              exit 0
+            fi
+          done
+          if [[ "$state" != queued ]]; then
+            echo "::warning::Could not tell whether a Mac took the build; leaving it alone."
+            exit 0
+          fi
+          echo "::notice title=No Mac::GitHub had no Apple silicon runner for 13 minutes. The schedule tries again."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+
+  add:
+    name: Add it to the release
+    needs: [gate, build]
+    # Publish and add_mac in fork-desktop-build.yml change the same files.
+    concurrency:
+      group: fork-desktop-publish
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-mac-arm64
+          path: builds
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: node .github/scripts/fork-mac-release.cjs builds
