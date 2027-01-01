@@ -28,7 +28,7 @@ const { values } = NodeUtil.parseArgs({
     apk: { type: "string" },
     "cli-archive": { type: "string" },
     /** The installed Android SDK image. It must be one that allows `adb root`. */
-    image: { type: "string", default: "system-images;android-33;google_apis;x86_64" },
+    image: { type: "string", default: "system-images;android-34;google_apis;x86_64" },
     out: { type: "string", default: "phone-egress-check" },
     /** Seconds the open app is left alone. */
     idle: { type: "string", default: "180" },
@@ -47,6 +47,9 @@ const CONTROL_HOST = "example.com";
 const CONTROL_ADDRESS = "192.0.2.1:4443";
 const OTHER_APP_HOST = "example.org";
 const SHELL_UID = 2000;
+// Android gives the app its user id when it is installed. A first install and removal would change
+// what the real first start does, so the controls use an id that no app has.
+const CONTROL_UID = 19_999;
 const LOG_GROUP = 51;
 const TIMEOUT = 60_000;
 
@@ -180,6 +183,12 @@ async function startPhone() {
   for (const scale of ["window_animation_scale", "transition_animation_scale"])
     shell(`settings put global ${scale} 0`);
   shell("svc power stayon true");
+  // Right after a start the phone finds no names yet.
+  await until("the phone's network", 120_000, () =>
+    shell(
+      `echo | timeout 8 su ${CONTROL_UID},${CONTROL_UID},3003 toybox nc -w 3 ${CONTROL_HOST} 443 2>/dev/null && echo reached; true`,
+    ).includes("reached"),
+  );
 }
 
 /** Has Android hand over every packet that starts a contact, with the user id that sent it. */
@@ -358,6 +367,29 @@ async function installTheApp() {
   }).catch((error: unknown) => {
     throw new Error(`${reasonOf(error)}: ${refusal}`);
   });
+  unpackLibraries();
+}
+
+/**
+ * The published APK holds code for ARM phones only. The emulator translates it, but the app then
+ * looks inside the APK for libraries of the emulator's own kind and stops. It also looks in the
+ * folder Android keeps for unpacked libraries, so the APK's own files are put there unchanged.
+ */
+function unpackLibraries() {
+  const apk = NodePath.resolve(values.apk!);
+  const abis = new Set(
+    [...run("unzip", ["-Z1", apk]).matchAll(/^lib\/([^/]+)\//gm)].map((match) => match[1]!),
+  );
+  if (abis.has("x86_64") || !abis.has("arm64-v8a")) return;
+  const directory = NodePath.join(scratch, "libraries");
+  run("unzip", ["-q", "-j", apk, "lib/arm64-v8a/*", "-d", directory]);
+  const installed = /package:(.*)\/base\.apk/.exec(shell(`pm path ${PACKAGE}`))?.[1];
+  if (!installed) throw new Error("The installed app was not found.");
+  const target = `${installed}/lib/arm64`;
+  adb("push", directory, "/data/local/tmp/libraries");
+  shell(
+    `mkdir -p '${target}' && cp /data/local/tmp/libraries/* '${target}/' && chown -R system:system '${installed}/lib' && chmod -R 755 '${installed}/lib' && restorecon -R '${installed}/lib' && rm -r /data/local/tmp/libraries`,
+  );
 }
 
 async function useTheApp(code: string) {
@@ -483,12 +515,9 @@ try {
   const observe = (packets: string, allowlist = PHONE_ALLOWLIST) =>
     observeHosts({ packets, connects: [], nameservers, allowlist });
 
-  // Android gives the app its user id when it is installed. A first install and removal would
-  // change what the real first start does, so the controls use an id that no app has.
-  const controlUid = 19_999;
   const stopControl = await startRecorder("control");
-  connectAs(controlUid, CONTROL_HOST);
-  connectAs(controlUid, CONTROL_ADDRESS);
+  connectAs(CONTROL_UID, CONTROL_HOST);
+  connectAs(CONTROL_UID, CONTROL_ADDRESS);
   connectAs(SHELL_UID, OTHER_APP_HOST);
   const control = splitByUid((await stopControl()).packets);
   const seenBy = (uid: number) =>
@@ -496,9 +525,9 @@ try {
       .filter((host) => host.reason === undefined)
       .map((host) => host.host);
   for (const expected of [CONTROL_HOST, CONTROL_ADDRESS])
-    if (!seenBy(controlUid).includes(expected))
+    if (!seenBy(CONTROL_UID).includes(expected))
       throw new Error(`The control connection to ${expected} was not recorded.`);
-  if (!seenBy(SHELL_UID).includes(OTHER_APP_HOST) || seenBy(controlUid).includes(OTHER_APP_HOST))
+  if (!seenBy(SHELL_UID).includes(OTHER_APP_HOST) || seenBy(CONTROL_UID).includes(OTHER_APP_HOST))
     throw new Error("The control connection of another app was not told apart.");
   console.log("Control passed: contacts are recorded, refused, and told apart by app.");
 

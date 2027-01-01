@@ -142,8 +142,8 @@ jobs:
     outputs:
       verdict: ${{ steps.check.outputs.verdict }}
     env:
-      # An image with Google's services that still allows adb root, which the recorder needs.
-      SYSTEM_IMAGE: system-images;android-33;google_apis;x86_64
+      # An image with Google's services that allows adb root, which the recorder needs, and runs ARM code.
+      SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
