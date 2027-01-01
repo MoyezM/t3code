@@ -1,7 +1,7 @@
-// M3 Code fork only: puts a run's Mac builds into a release people are downloading from
-// (fork-desktop-build.yml, job add_mac). So no file is deleted before its replacement is there: it is
-// uploaded as <name>.new, then renamed in. A feed is hidden while its dmg is swapped, so it never
-// names another dmg than the one beside it; the Mac app reads a missing feed as "up to date".
+// M3 Code fork only: puts Mac builds into a release people are downloading from. So a file is
+// uploaded as <name>.new, then renamed in; none is deleted before its replacement is there. A feed
+// is hidden while its dmg is swapped, so it never names another dmg than the one beside it; the Mac
+// app reads a missing feed as "up to date".
 const { createHash } = require("node:crypto");
 const { openAsBlob, readdirSync } = require("node:fs");
 const path = require("node:path");
@@ -241,7 +241,7 @@ async function addMacBuilds({ github, version, builds, now = new Date(), log, wa
       const list = assets.get("SHA256SUMS");
       if (!list) throw new Error("the release has no SHA256SUMS");
       const sums = await attempt("read SHA256SUMS", () => github.read(list.id));
-      if (sums.includes(archiveName)) return;
+      if (sums.includes(archiveName)) return log(`${tag} already has ${archiveName}.`);
       const archive = await item(archiveName, await openAsBlob(path.join(builds, archiveFile)));
       // The archive first. Until the list names it, installers say there is none for this Mac.
       await own.upload(archive);
