@@ -71,6 +71,8 @@ export const explainOpenT3Code = Effect.fn("desktop.t3CodeNeighbor.explainOpen")
     yield* Effect.promise(() =>
       Electron.dialog.showMessageBox({
         type: "info",
+        // This runs before the app is given its name, so Windows would title it with the package name.
+        title: "M3 Code",
         message: m(msg("T3 Code is open")),
         detail: m(
           msg(
