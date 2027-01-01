@@ -226,6 +226,8 @@ vi.mock("./PortalCaptureShortcut.ts", async (original) => ({
   },
 }));
 vi.mock("node:child_process", () => ({
+  // M3 Code fork: DesktopHomeOwner.ts, loaded through DesktopCliShim.ts, promisifies it on import.
+  execFile: vi.fn(),
   spawn: (command: string, args: ReadonlyArray<string>) => {
     const outputListeners: Array<(chunk: Buffer) => void> = [];
     const onceListeners = new Map<string, Array<(value?: unknown) => void>>();

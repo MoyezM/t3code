@@ -255,24 +255,24 @@ export const layer = Layer.effect(
       },
     );
 
-    const offerTurnOffLocalEnvironment = Effect.fn("desktop.backendPool.offerTurnOff")(
-      function* () {
-        const mainWindow = Option.getOrUndefined(yield* electronWindow.main);
-        if (mainWindow !== undefined) yield* electronWindow.reveal(mainWindow);
-        const { response } = yield* electronDialog.showMessageBox(
-          DesktopHomeOwner.serviceOwnedHomePrompt(),
-          mainWindow,
-        );
-        if (response !== DesktopHomeOwner.TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE) {
-          yield* electronApp.quit;
-          return;
-        }
-        yield* appSettings.setLocalEnvironmentEnabled(false);
-        yield* lifecycle
-          .relaunch("localEnvironmentEnabled=false")
-          .pipe(Effect.provideContext(lifecycleContext));
-      },
-    );
+    const offerTurnOffLocalEnvironment = Effect.fn("desktop.backendPool.offerTurnOff")(function* (
+      owner: DesktopHomeOwner.HomeOwner,
+    ) {
+      const mainWindow = Option.getOrUndefined(yield* electronWindow.main);
+      if (mainWindow !== undefined) yield* electronWindow.reveal(mainWindow);
+      const { response } = yield* electronDialog.showMessageBox(
+        DesktopHomeOwner.serviceOwnedHomePrompt(owner),
+        mainWindow,
+      );
+      if (response !== DesktopHomeOwner.TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE) {
+        yield* electronApp.quit;
+        return;
+      }
+      yield* appSettings.setLocalEnvironmentEnabled(false);
+      yield* lifecycle
+        .relaunch("localEnvironmentEnabled=false")
+        .pipe(Effect.provideContext(lifecycleContext));
+    });
 
     const handlePrimaryStateDirOwned = Effect.fn("desktop.backendPool.primaryStateDirOwned")(
       function* (
@@ -287,7 +287,7 @@ export const layer = Layer.effect(
             owner.value.serviceManaged === true &&
             (yield* DesktopHomeOwner.isHomeOwnershipLocked())
           ) {
-            const answered = yield* offerTurnOffLocalEnvironment().pipe(
+            const answered = yield* offerTurnOffLocalEnvironment(owner.value).pipe(
               Effect.as(true),
               Effect.catch((error) =>
                 logBackendPoolWarning("failed to turn off local environment for running service", {

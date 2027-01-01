@@ -31,6 +31,12 @@ const HomeOwnerRuntimeState = Schema.Struct({
 });
 export type HomeOwner = typeof HomeOwnerRuntimeState.Type;
 
+/** M3 Code fork: its releases are <major>.<minor>.<1000 + build>, and T3 Code's patch numbers are small. */
+export const isT3CodeServer = (owner: HomeOwner): boolean => {
+  const patch = /^\d+\.\d+\.(\d+)/u.exec(owner.serverVersion ?? "")?.[1];
+  return patch !== undefined && Number(patch) < 1000;
+};
+
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
 const decodeHomeOwner = Schema.decodeUnknownOption(Schema.fromJsonString(HomeOwnerRuntimeState));
@@ -300,13 +306,17 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
 export const TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE = 0;
 
 /** Offers to open without a local server while the background service owns this T3 home. */
-export const serviceOwnedHomePrompt = (): Electron.MessageBoxOptions => ({
+export const serviceOwnedHomePrompt = (owner: HomeOwner): Electron.MessageBoxOptions => ({
   type: "warning",
   message: m(msg("Turn off local environment?")),
   detail: m(
-    msg(
-      "The background service is already running, so M3 Code can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.",
-    ),
+    isT3CodeServer(owner)
+      ? msg(
+          "T3 Code's background service is already running, so M3 Code can't start its own server. The service keeps running, and you can connect to it in Settings → Environments. It is T3 Code's own server, so it follows T3 Code's telemetry settings.",
+        )
+      : msg(
+          "The background service is already running, so M3 Code can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.",
+        ),
   ),
   buttons: [m(msg("Turn off and open")), m(msg({ context: "button, quits the app" })`Quit`)],
   defaultId: TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE,

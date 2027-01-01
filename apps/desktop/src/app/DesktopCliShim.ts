@@ -6,6 +6,7 @@ import * as Random from "effect/Random";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
+import * as DesktopT3CodeNeighbor from "./DesktopT3CodeNeighbor.ts";
 
 // AppImage mounts change each run; the launcher must mount the image itself.
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
@@ -189,7 +190,11 @@ export const install = Effect.gen(function* () {
 
   return yield* Effect.gen(function* () {
     const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);
-    if (Option.isSome(existing) && !existing.value.includes(MARKER)) {
+    if (
+      Option.isSome(existing) &&
+      !existing.value.includes(MARKER) &&
+      !(yield* DesktopT3CodeNeighbor.isLeftByRemovedT3Code(existing.value))
+    ) {
       yield* logWarning("leaving a t3 launcher the app did not write", { shimPath });
       return Option.none<string>();
     }

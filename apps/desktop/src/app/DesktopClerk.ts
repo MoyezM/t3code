@@ -29,6 +29,7 @@ import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopState from "./DesktopState.ts";
+import * as DesktopT3CodeNeighbor from "./DesktopT3CodeNeighbor.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 
 declare const __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: string | undefined;
@@ -105,6 +106,7 @@ const decodeLaunchInstanceMetadata = Schema.decodeUnknownOption(
   Schema.Struct({
     stageLabel: Schema.Literals(["Dev", "Beta", "Nightly"]),
     execPath: Schema.String,
+    app: Schema.optional(Schema.String),
   }),
 );
 
@@ -141,8 +143,9 @@ export const make = Effect.gen(function* () {
     (yield* HostProcess.ExecutablePath);
   const { baseName, stageLabel } = environment.branding;
   // Clerk skips the profile lock on macOS. Interrupt before runtime construction because quit is asynchronous.
-  if (!(yield* electronApp.requestSingleInstanceLock({ stageLabel, execPath }))) {
+  if (!(yield* electronApp.requestSingleInstanceLock({ stageLabel, execPath, app: baseName }))) {
     yield* preReady.completeForwardedLaunch;
+    yield* DesktopT3CodeNeighbor.explainOpenT3Code(yield* HostProcess.Arguments);
     yield* electronApp.quit;
     return yield* Effect.interrupt;
   }
@@ -222,15 +225,13 @@ export const make = Effect.gen(function* () {
 
       const promptChannelSwitch = (additionalData: unknown) => {
         const incoming = decodeLaunchInstanceMetadata(additionalData);
-        if (
-          Option.isNone(incoming) ||
-          incoming.value.stageLabel === stageLabel ||
-          !path.isAbsolute(incoming.value.execPath)
-        )
-          return false;
+        if (Option.isNone(incoming) || !path.isAbsolute(incoming.value.execPath)) return false;
+        // T3 Code uses this profile too.
+        const requestedName = DesktopT3CodeNeighbor.requestingAppName(incoming.value);
+        if (incoming.value.stageLabel === stageLabel && requestedName === baseName) return false;
         if (channelSwitchPromptOpen) return true;
         channelSwitchPromptOpen = true;
-        const requestedApp = `${baseName} (${incoming.value.stageLabel})`;
+        const requestedApp = `${requestedName} (${incoming.value.stageLabel})`;
         const runningApp = environment.displayName;
         const targetExecPath = incoming.value.execPath;
         let switching = false;
