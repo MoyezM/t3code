@@ -19,7 +19,14 @@ import { QrCode } from "@t3tools/shared/qrCode";
 import { PNG } from "pngjs";
 
 import { PHONE_ALLOWLIST } from "./allowlist.ts";
-import { decide, observeHosts, splitByUid, TSHARK_FIELDS, TSHARK_FILTER } from "./analyze.ts";
+import {
+  decide,
+  limitToSteps,
+  observeHosts,
+  splitByUid,
+  TSHARK_FIELDS,
+  TSHARK_FILTER,
+} from "./analyze.ts";
 import type { Step } from "./analyze.ts";
 import { seedThread, THREAD_MESSAGE, THREAD_TITLE } from "./thread.ts";
 
@@ -112,10 +119,20 @@ async function startServer() {
   );
 }
 
-function pairingCode() {
-  const output = run(t3, ["auth", "pairing", "create", "--base-dir", t3Home, "--json"]);
-  const { credential } = JSON.parse(output.slice(output.indexOf("{"))) as { credential: string };
-  return credential;
+/** The server answers before it has brought its database up to date, and gives no code until then. */
+async function pairingCode() {
+  let refusal = "";
+  return until("a pairing code", TIMEOUT, () => {
+    try {
+      const output = run(t3, ["auth", "pairing", "create", "--base-dir", t3Home, "--json"]);
+      return (JSON.parse(output.slice(output.indexOf("{"))) as { credential: string }).credential;
+    } catch (error) {
+      refusal = reasonOf(error);
+      return "";
+    }
+  }).catch((error: unknown) => {
+    throw new Error(`${reasonOf(error)}: ${refusal}`);
+  });
 }
 
 /** Hangs the pairing code in the room that the emulated camera looks at. */
@@ -184,11 +201,7 @@ async function startPhone() {
     shell(`settings put global ${scale} 0`);
   shell("svc power stayon true");
   // Right after a start the phone finds no names yet.
-  await until("the phone's network", 120_000, () =>
-    shell(
-      `echo | timeout 8 su ${CONTROL_UID},${CONTROL_UID},3003 toybox nc -w 3 ${CONTROL_HOST} 443 2>/dev/null && echo reached; true`,
-    ).includes("reached"),
-  );
+  await reachAs(CONTROL_UID, CONTROL_HOST);
 }
 
 /** Has Android hand over every packet that starts a contact, with the user id that sent it. */
@@ -253,12 +266,18 @@ async function startRecorder(name: string) {
   };
 }
 
-/** One direct connection made on the phone under an app's user id. */
+/** One direct connection made on the phone under an app's user id. Says whether it got through. */
 function connectAs(uid: number, target: string) {
   const [host, port] = target.split(":");
   // 3003 is Android's group for apps that may use the network.
-  shell(`echo | timeout 5 su ${uid},${uid},3003 toybox nc -w 3 ${host} ${port ?? 443}; true`);
+  return shell(
+    `echo | timeout 8 su ${uid},${uid},3003 toybox nc -w 3 ${host} ${port ?? 443} 2>/dev/null && echo reached; true`,
+  ).includes("reached");
 }
+
+/** The same until it gets through: on an emulator a lookup fails now and then. */
+const reachAs = (uid: number, target: string) =>
+  until(`the phone to reach ${target}`, 120_000, () => connectAs(uid, target));
 
 interface Node {
   readonly label: string;
@@ -438,7 +457,7 @@ async function useTheApp(code: string) {
     const text = textOf(readScreen());
     screenshot(path.replaceAll("/", "-"));
     if (!text) throw new Error("The app is not on the screen.");
-    if (text === previous) throw new Error("It changed nothing on the screen.");
+    if (text === previous) throw new Error("It shows the same as the page before.");
     previous = text;
   };
   await step("open Settings", true, () => openPage("settings"));
@@ -459,6 +478,7 @@ async function useTheApp(code: string) {
   });
   await step(`leave the app open for ${values.idle} s`, true, async () => {
     openLink("");
+    await tap("Chats");
     await waitForText(THREAD_TITLE);
     await pause(Number(values.idle) * 1000);
     await waitForText(THREAD_TITLE);
@@ -491,11 +511,13 @@ const recorderProblems: string[] = [];
 let packetsMissing = false;
 let hosts: ReturnType<typeof observeHosts> = [];
 let others: Array<{ host: string; senders: string[] }> = [];
+/** Names that were looked up and then contacted by nobody: any app may have asked for them. */
+let lookedUpOnly: string[] = [];
 try {
   for (const name of ["apk", "cli-archive"] as const)
     if (!values[name]) throw new Error(`--${name} is missing.`);
   await startServer();
-  const code = pairingCode();
+  const code = await pairingCode();
   hangPoster(`http://${COMPUTER}:${SERVER_PORT}/pair#token=${code}`);
   await startPhone();
   const phoneTime = Number(shell("date +%s.%N"));
@@ -516,9 +538,9 @@ try {
     observeHosts({ packets, connects: [], nameservers, allowlist });
 
   const stopControl = await startRecorder("control");
-  connectAs(CONTROL_UID, CONTROL_HOST);
+  await reachAs(CONTROL_UID, CONTROL_HOST);
   connectAs(CONTROL_UID, CONTROL_ADDRESS);
-  connectAs(SHELL_UID, OTHER_APP_HOST);
+  await reachAs(SHELL_UID, OTHER_APP_HOST);
   const control = splitByUid((await stopControl()).packets);
   const seenBy = (uid: number) =>
     observe(control.get(uid) ?? "")
@@ -539,9 +561,9 @@ try {
     /uid:(\d+)/.exec(shell(`pm list packages -U ${PACKAGE} | grep ':${PACKAGE} '`))?.[1],
   );
   if (!appUid) throw new Error("The app's user id was not found.");
-  if (values.plant) connectAs(appUid, values.plant);
+  if (values.plant) await reachAs(appUid, values.plant);
   // The recorder has to have worked until the end.
-  connectAs(SHELL_UID, OTHER_APP_HOST);
+  await reachAs(SHELL_UID, OTHER_APP_HOST);
   const recording = await stop();
   recorderProblems.push(...recording.problems);
   NodeFS.writeFileSync(NodePath.join(out, "packets.tsv"), recording.packets);
@@ -549,7 +571,7 @@ try {
   if (!observe(byUid.get(SHELL_UID) ?? "").some((host) => host.host === OTHER_APP_HOST))
     recorderProblems.push("The recorder saw nothing of the last control connection.");
   packetsMissing = recorderProblems.length > 0;
-  hosts = observe(byUid.get(appUid) ?? "");
+  hosts = limitToSteps(observe(byUid.get(appUid) ?? ""), steps, PHONE_ALLOWLIST);
 
   const packages = new Map<number, string[]>();
   for (const [, name, uid] of shell("pm list packages -U").matchAll(/package:(\S+) uid:(\d+)/g))
@@ -557,14 +579,22 @@ try {
   const byHost = new Map<string, Set<string>>();
   for (const [uid, packets] of byUid) {
     if (uid === appUid) continue;
-    for (const { host } of observe(packets, []))
+    for (const { host, destinations } of observe(packets, [])) {
+      // Android looks every name up itself, so a lookup does not show which app asked.
+      if (destinations.length === 0) continue;
       byHost.set(
         host,
         (byHost.get(host) ?? new Set()).add(
           packages.get(uid)?.slice(0, 2).join(", ") ?? `Android (${uid})`,
         ),
       );
+    }
   }
+  const contacted = new Set([...hosts.map(({ host }) => host), ...byHost.keys()]);
+  lookedUpOnly = [...byUid.values()]
+    .flatMap((packets) => observe(packets))
+    .filter(({ host, reason }) => reason === undefined && !contacted.has(host))
+    .map(({ host }) => host);
   others = [...byHost]
     .map(([host, senders]) => ({ host, senders: [...senders].sort() }))
     .sort((left, right) => left.host.localeCompare(right.host));
@@ -577,7 +607,7 @@ try {
 const { verdict, problems } = decide({ recorderProblems, packetsMissing, steps, hosts });
 NodeFS.writeFileSync(
   NodePath.join(out, "report.json"),
-  `${JSON.stringify({ verdict, problems, hosts, others, steps }, null, 2)}\n`,
+  `${JSON.stringify({ verdict, problems, hosts, lookedUpOnly, others, steps }, null, 2)}\n`,
 );
 
 const cell = (text: string) => text.replaceAll("|", "\\|");
@@ -602,6 +632,12 @@ const summary = [
       `| ${host.host} | ${cell(host.reason ?? "**not on the list**")} | ${cell(during(host))} | ${host.destinations.slice(0, 4).join(", ") || "looked up only"} |`,
   ),
   "",
+  ...(lookedUpOnly.length > 0
+    ? [
+        `Looked up, then contacted by nobody, so the recording cannot say by which app: ${lookedUpOnly.join(", ")}.`,
+        "",
+      ]
+    : []),
   "What ran:",
   ...steps.map(
     (step) =>
@@ -629,6 +665,10 @@ if (verdict === "unexpected")
     console.log(
       `::error title=Unexpected host::The Android app contacted ${host.host} (${during(host)}). Find out what sends it. Remove it if it reports usage, crashes, traces or an id; otherwise add it to PHONE_ALLOWLIST in scripts/fork-egress/allowlist.ts with its reason.`,
     );
+if (lookedUpOnly.length > 0)
+  console.log(
+    `::warning title=Looked up by an unknown app::${lookedUpOnly.join(", ")}. Nobody contacted it, so this did not count.`,
+  );
 if (verdict === "not-checked")
   console.log(`::warning title=Android network not checked::${problems.join(" ")}`);
 process.exit(verdict === "unexpected" ? 1 : 0);
