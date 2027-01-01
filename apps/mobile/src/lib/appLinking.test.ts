@@ -14,16 +14,20 @@ import {
 } from "./appLinking";
 
 describe("shouldHandleAppLink", () => {
-  it.each(["t3code://"])("ignores scheme-only URL %s", (url) => {
-    expect(shouldHandleAppLink(url, true)).toBe(false);
-  });
-
-  it.each(["t3code://threads/env-1/thread-1", "t3code://pair?pairingUrl=x"])(
-    "handles path-bearing URL %s",
+  it.each(["t3code://", "m3code://", "m3code-dev://", "m3code-preview://", "m3code-preview:///"])(
+    "ignores scheme-only URL %s",
     (url) => {
-      expect(shouldHandleAppLink(url, true)).toBe(true);
+      expect(shouldHandleAppLink(url, true)).toBe(false);
     },
   );
+
+  it.each([
+    "t3code://threads/env-1/thread-1",
+    "t3code://pair?pairingUrl=x",
+    "m3code-preview://threads/env-1/thread-1",
+  ])("handles path-bearing URL %s", (url) => {
+    expect(shouldHandleAppLink(url, true)).toBe(true);
+  });
 });
 
 describe("consumeInitialAppURL", () => {
@@ -159,13 +163,16 @@ describe("takeCachedAndroidNotificationPath", () => {
     return linking;
   }
 
-  it("opens a notification tap that arrived before navigation was ready, once", () => {
-    const linking = cachedLinking("t3code-preview://threads/env-1/thread-1");
+  it.each(["t3code-preview", "m3code", "m3code-dev", "m3code-preview"])(
+    "opens a %s:// notification tap that arrived before navigation was ready, once",
+    (scheme) => {
+      const linking = cachedLinking(`${scheme}://threads/env-1/thread-1`);
 
-    expect(takeCachedAndroidNotificationPath(linking)).toBe("/threads/env-1/thread-1");
-    expect(takeCachedAndroidNotificationPath(linking)).toBeUndefined();
-    expect(linking.clearInitialURL).toHaveBeenCalledTimes(1);
-  });
+      expect(takeCachedAndroidNotificationPath(linking)).toBe("/threads/env-1/thread-1");
+      expect(takeCachedAndroidNotificationPath(linking)).toBeUndefined();
+      expect(linking.clearInitialURL).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("leaves other cached links and a newer cached tap alone", () => {
     const other = cachedLinking("t3code://pair?pairingUrl=x");
