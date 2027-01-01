@@ -232,7 +232,7 @@ try {
       packets,
       connects,
       appAddresses: [APP_IP, APP_IP6],
-      nameserver,
+      nameservers: [nameserver],
       allowlist: [
         ...ALLOWLIST,
         { host: NodeOS.hostname().toLowerCase(), reason: "this computer's own name" },

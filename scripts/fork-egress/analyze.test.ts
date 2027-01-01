@@ -6,6 +6,7 @@ import {
   limitToSteps,
   observeHosts,
   parseConnects,
+  splitByUid,
   TSHARK_FIELDS,
 } from "./analyze.ts";
 
@@ -59,7 +60,7 @@ const observe = (packets: string[], strace = "") =>
     packets: packets.join("\n"),
     connects: parseConnects(strace),
     appAddresses: [APP, "fd13:7a11::2"],
-    nameserver: DNS,
+    nameservers: [DNS],
     allowlist: ALLOWLIST,
   });
 const unexpected = (packets: string[], strace?: string) =>
@@ -151,6 +152,31 @@ describe("fork egress check", () => {
     // Another host behind the same address does not count against it.
     const shared = [hello("140.82.1.1", "github.com"), hello("140.82.1.1", "a.example.net", "50")];
     assert.strictEqual(reason([during, ...shared]), "releases");
+  });
+
+  it("tells apps on a phone apart by the user id on each packet", () => {
+    const from = (uid: string, line: string) => `${uid}\t${line}`;
+    const byUid = splitByUid(
+      [
+        from("10174", lookup("github.com")),
+        from("", answer("github.com", "140.82.1.1")),
+        from("10174", syn("140.82.1.1")),
+        from("10120", hello("192.0.2.7", "play.example.org")),
+        from("", answer("a.example.org", "192.0.2.8")),
+        from("", syn("192.0.2.8")),
+      ].join("\n"),
+    );
+    const seen = (uid: number) =>
+      observeHosts({
+        packets: byUid.get(uid) ?? "",
+        connects: [],
+        nameservers: [DNS],
+        allowlist: ALLOWLIST,
+      }).map(({ host }) => host);
+    assert.deepStrictEqual(seen(10174), ["github.com"]);
+    assert.deepStrictEqual(seen(10120), ["play.example.org"]);
+    // No sender is known for this one, which is kept rather than dropped.
+    assert.deepStrictEqual(seen(-1), ["a.example.org"]);
   });
 
   it("calls a run clean only when it was complete", () => {

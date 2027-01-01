@@ -129,11 +129,79 @@ jobs:
           echo "::error title=${{ matrix.platform }} timeout::Build still $status after the wait; see the build page."
           exit 1
 
+  # Uses the finished APK on an emulator, records every host the app contacts and compares them with
+  # PHONE_ALLOWLIST in scripts/fork-egress/allowlist.ts. Only the verdict "unexpected" keeps the APK
+  # from being published. When the check itself could not run, the APK still goes out and its notes
+  # say it was not checked. It covers what scripts/fork-egress/phone.ts does, on Android only.
+  egress_android:
+    name: Network check (Android)
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.apk_url != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    outputs:
+      verdict: ${{ steps.check.outputs.verdict }}
+    env:
+      # An image with Google's services that allows adb root, which the recorder needs, and runs ARM code.
+      SYSTEM_IMAGE: system-images;android-34;google_apis;x86_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - name: Install the emulator and tshark
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tshark
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" emulator platform-tools "$SYSTEM_IMAGE" | tail -2
+
+      - name: Download the APK and a t3 server to pair it with
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_URL: ${{ needs.build.outputs.apk_url }}
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 't3-*-linux-x64.tar.gz' --dir server
+
+      - name: Record what the app contacts
+        id: check
+        run: >-
+          node scripts/fork-egress/phone.ts
+          --apk M3-Code-Android.apk
+          --cli-archive server/t3-*-linux-x64.tar.gz
+          --image "$SYSTEM_IMAGE"
+          --out "$RUNNER_TEMP/egress"
+
+      - name: Keep the record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: egress-report-android
+          path: ${{ runner.temp }}/egress
+          if-no-files-found: ignore
+          retention-days: 14
+
   # One run at a time: the APK and its number are two files and must come from the same build.
   publish_android:
     name: Publish the APK
-    needs: build
-    if: ${{ !cancelled() && needs.build.outputs.apk_url != '' }}
+    needs: [build, egress_android]
+    if: ${{ !cancelled() && needs.build.outputs.apk_url != '' && needs.egress_android.outputs.verdict != 'unexpected' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -150,6 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APK_URL: ${{ needs.build.outputs.apk_url }}
           TAG: m3code-android
+          EGRESS: ${{ needs.egress_android.outputs.verdict }}
         run: |
           current="$(.github/scripts/published-phone-build.sh "$TAG" M3-Code-Android.json .build)"
           if [ "$current" -gt "$GITHUB_RUN_NUMBER" ]; then
@@ -158,8 +227,14 @@ jobs:
           fi
           curl -fL --retry 5 --retry-all-errors -o M3-Code-Android.apk "$APK_URL"
           node .github/scripts/check-phone-apk.cjs M3-Code-Android.apk
+          case "$EGRESS" in
+            clean) network="Network check: on an emulator, this build contacted only expected hosts (pairing, a thread, settings)." ;;
+            *) network="Network check: not checked. The check could not finish, so nothing is known about the hosts this build contacts." ;;
+          esac
           cat > notes.md <<NOTES
           The newest M3 Code test build for Android, built from commit ${GITHUB_SHA}. It installs as "M3 Code Preview". The app says when a newer build is here, and tapping Update downloads it: open the file to install it over the old one. It sends no usage reports to Google and no phone id to Expo.
+
+          ${network}
 
           M3 Code is an unofficial fork of T3 Code and is not affiliated with T3 Tools, Inc.
           NOTES

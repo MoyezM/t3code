@@ -36,3 +36,16 @@ export const ALLOWLIST: ReadonlyArray<AllowedHost> = [
     reason: "the CI machine's own Azure CLI looks for its updates when the app asks for its status",
   },
 ];
+
+/** The same for the Android app (phone.ts). */
+export const PHONE_ALLOWLIST: ReadonlyArray<AllowedHost> = [
+  { host: "10.0.2.2:3773", reason: "the t3 server this check pairs the app with" },
+  { host: "u.expo.dev", reason: "Expo's update check, with a fixed id in place of the phone's" },
+  {
+    host: "t3.codes",
+    reason: "T3's legal documents, shown by Settings > About > Legal",
+    onlyDuring: "open settings/legal",
+  },
+  { host: "github.com", reason: "the check for a newer APK" },
+  { host: "release-assets.githubusercontent.com", reason: "files of GitHub releases" },
+];

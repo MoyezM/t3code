@@ -13,7 +13,7 @@ M3 Code also makes these requests on its own. With the one exception named below
 - Hugging Face and GitHub: speech models, when you download one or use voice input.
 - Providers you turn on: checks for newer versions of their command-line tools.
 
-The phone app's update checks carry the app's platform and version, and no id for the phone. On Android it reads pairing QR codes itself, without Google's scanner, and the usage reports built into Google's on-device dictation library are switched off. Dictation still runs in Google's speech service on your phone, and push notifications go through Google's: both are Google's own software, under your phone's Google settings.
+In the phone app, **Settings → About → Legal** opens T3's legal documents from `t3.codes`, with scripts, page storage and third-party cookies off. The phone app's update checks carry the app's platform and version, and no id for the phone. On Android it reads pairing QR codes itself, without Google's scanner, and the usage reports built into Google's on-device dictation library are switched off. Dictation still runs in Google's speech service on your phone, and push notifications go through Google's: both are Google's own software, under your phone's Google settings.
 
 On mobile, startup crashes from the last 7 days stay on the phone under **Settings → Diagnostics**. You can copy a report there and paste it into a bug report yourself; the app never sends it.
 
