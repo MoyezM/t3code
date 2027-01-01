@@ -5,13 +5,13 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import * as NodeSqlite from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
 import { SIGN_IN_STEP } from "./allowlist.ts";
 import type { Step } from "./analyze.ts";
+import { LINK, seedThread, THREAD_MESSAGE, THREAD_TITLE } from "./thread.ts";
 
 const { values } = NodeUtil.parseArgs({
   options: {
@@ -24,10 +24,6 @@ const { values } = NodeUtil.parseArgs({
 });
 
 const REPO = NodePath.resolve(import.meta.dirname, "../..");
-const FIXTURE_DB = NodePath.join(REPO, "scripts/fixtures/desktop-launch/statev2.sqlite");
-const THREAD_TITLE = "Release launch check";
-const THREAD_MESSAGE = "The release opens and shows this thread.";
-const LINK = "https://www.wikipedia.org/";
 const TIMEOUT = 60_000;
 const SPEECH_MODEL = "Canary 180M Flash";
 // Not a key anyone issued. Enough to make the Cursor provider load its SDK and call Cursor.
@@ -199,18 +195,6 @@ function turnCursorOn(t3Home: string) {
   );
 }
 
-/** Puts a web link in the seeded answer, because the app shows a site icon beside one. */
-function addLink(file: string) {
-  const database = new NodeSqlite.DatabaseSync(file);
-  for (const table of ["messages", "turn_items"])
-    database
-      .prepare(
-        `UPDATE orchestration_v2_projection_${table} SET payload_json = replace(payload_json, ?, ?)`,
-      )
-      .run(THREAD_MESSAGE, `${THREAD_MESSAGE} See ${LINK} too.`);
-  database.close();
-}
-
 /** A chat turn on the Cursor provider: starts the worker that loads Cursor's SDK. */
 async function cursorTurn(t3Home: string) {
   const env = { ...process.env, T3CODE_HOME: t3Home };
@@ -333,9 +317,7 @@ if (values.appimage) {
   const { appimage } = values;
   const appHome = NodePath.join(home, "app-home");
   turnCursorOn(appHome);
-  const database = NodePath.join(appHome, "userdata/statev2.sqlite");
-  NodeFS.copyFileSync(FIXTURE_DB, database);
-  addLink(database);
+  seedThread(appHome);
   NodeFS.chmodSync(values.appimage, 0o755);
   NodeChildProcess.execFileSync(values.appimage, ["--appimage-extract"], {
     cwd: home,

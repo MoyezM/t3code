@@ -87,8 +87,9 @@ export function observeHosts(input: {
   /** tshark output with TSHARK_FIELDS, tab separated. */
   readonly packets: string;
   readonly connects: ReadonlyArray<Connect>;
-  readonly appAddresses: ReadonlyArray<string>;
-  readonly nameserver: string;
+  /** Where the app's packets come from. Left out when the recording holds only its own. */
+  readonly appAddresses?: ReadonlyArray<string>;
+  readonly nameservers: ReadonlyArray<string>;
   readonly allowlist: ReadonlyArray<AllowedHost>;
 }): ObservedHost[] {
   const namesByIp = new Map<string, Set<string>>();
@@ -127,14 +128,14 @@ export function observeHosts(input: {
     // A packet carries the addresses of its own header first; anything after is quoted payload.
     const src = (src4 || src6 || "").split(",")[0]!;
     const ip = (dst4 || dst6 || "").split(",")[0]!;
-    if (!input.appAddresses.includes(src)) continue;
+    if (input.appAddresses && !input.appAddresses.includes(src)) continue;
     const port = Number((tcpPort || udpPort || "0").split(",")[0]);
-    if (ip === input.nameserver && port === 53) {
+    if (input.nameservers.includes(ip) && port === 53) {
       for (const name of names) {
         const entry = see(name, [at]);
         const asker = input.connects.findLast(
           (connect) =>
-            connect.ip === input.nameserver &&
+            input.nameservers.includes(connect.ip) &&
             connect.port === 53 &&
             connect.time <= at &&
             at - connect.time <= LOOKUP_WINDOW_SECONDS,
@@ -176,6 +177,28 @@ export function observeHosts(input: {
       reason: allowedReason(host, input.allowlist),
     }))
     .sort((left, right) => left.host.localeCompare(right.host));
+}
+
+/**
+ * Splits a phone's recording by the Android user id that sent each packet, which comes first on
+ * every line. Answers to lookups are received, not sent, so everyone gets those, to name addresses.
+ * Packets without a sender are kept under -1.
+ */
+export function splitByUid(packets: string): Map<number, string> {
+  const response = TSHARK_FIELDS.indexOf("dns.flags.response");
+  const answers: string[] = [];
+  const sent = new Map<number, string[]>();
+  for (const line of packets.split("\n")) {
+    if (!line.trim()) continue;
+    const at = line.indexOf("\t");
+    const packet = line.slice(at + 1);
+    if (/^(1|true)$/i.test(packet.split("\t")[response] ?? "")) answers.push(packet);
+    else {
+      const uid = at > 0 ? Number(line.slice(0, at)) : -1;
+      sent.set(uid, [...(sent.get(uid) ?? []), packet]);
+    }
+  }
+  return new Map([...sent].map(([uid, lines]) => [uid, [...answers, ...lines].join("\n")]));
 }
 
 export interface Step {

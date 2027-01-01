@@ -59,7 +59,7 @@ const observe = (packets: string[], strace = "") =>
     packets: packets.join("\n"),
     connects: parseConnects(strace),
     appAddresses: [APP, "fd13:7a11::2"],
-    nameserver: DNS,
+    nameservers: [DNS],
     allowlist: ALLOWLIST,
   });
 const unexpected = (packets: string[], strace?: string) =>
