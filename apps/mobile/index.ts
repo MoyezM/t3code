@@ -7,7 +7,7 @@ import "./src/launch-reads-entry";
 import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
 import "./src/i18n/initializeI18n";
-import { runWhenFibersWait } from "@t3tools/client-runtime/platform";
+import { runWhenFibersWait } from "./src/lib/fiberScheduling";
 // Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
