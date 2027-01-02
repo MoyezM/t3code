@@ -10,6 +10,7 @@ name: Clean up relay preview
 # reviewer approval and why a PR cannot edit its own teardown to reach secrets.
 on:
   pull_request_target:
+    branches: [only-on-upstream] # M3 Code: never starts here. GitHub refuses this trigger on the fork, and each run fails
     types: [unlabeled, closed]
   schedule:
     - cron: "17 7 * * *"
