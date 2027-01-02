@@ -115,6 +115,19 @@ test("goes on after a failed call, and clears the run it left", async () => {
   assert.equal(mac.all.size, 0);
 });
 
+test("a failed look at a new run does not lose the Mac it gets", async () => {
+  const mac = setup({
+    macs: () => ({ after: 4_000, end: "success" }),
+    fail: (name, clock) => name === "started" && clock < 15_000,
+  });
+  assert.equal(await mac.result, 1);
+});
+
+test("is an error when it can never see whether a Mac came", async () => {
+  const mac = setup({ fail: (name) => name === "started" });
+  await assert.rejects(mac.result, /5 tries in a row failed: started is down/);
+});
+
 test("failed looks do not end a build that is under way", async () => {
   const mac = setup({
     macs: () => ({ after: 0, end: "success" }),
