@@ -27,7 +27,7 @@ Free T3 Connect accounts can link up to **3 host machines** (phones and browsers
 No account required. Only use plain HTTP on a trusted network. **Keep pairing links and codes private.**
 
 1. On desktop enable **Settings → Sharing & access → Network access**, restart and create a one-time pairing link. On a CLI host use `t3 up --lan` or `t3 serve --lan` in the foreground, then `t3 pair`.
-2. On the phone add an environment and choose **Scan QR code** or paste the link, then connect. On a computer open the pairing URL. For plain HTTP use the direct URL since [app.t3.codes](https://app.t3.codes) needs HTTPS.
+2. On the phone add an environment and choose **Scan QR code** or paste the link, then connect. On a phone, paste the app link (`t3code://…`) that `t3 pair` prints too; tapping it does not open the phone app. On a computer open the pairing URL. For plain HTTP use the direct URL since [app.t3.codes](https://app.t3.codes) needs HTTPS.
 3. After 30 days of inactivity, pair again. For a lost link, [revoke it and any unknown sessions](#manage-or-revoke-access) before making another.
 
 ### Reach one machine several ways

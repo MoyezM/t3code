@@ -66,7 +66,8 @@ export function parsePairingUrl(url: string): { host: string; code: string } {
   if (!trimmed) return { host: "", code: "" };
 
   try {
-    const parsed = new URL(trimmed);
+    // M3 Code: also takes the app link (`t3code://pair?…`) that `t3 pair` prints.
+    const parsed = new URL(extractPairingUrlFromQrPayload(trimmed));
     const hostedPairingRequest = readHostedPairingRequest(parsed);
     if (hostedPairingRequest) {
       return {

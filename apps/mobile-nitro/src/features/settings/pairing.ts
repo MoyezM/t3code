@@ -51,7 +51,8 @@ export function parsePairingUrl(url: string): { host: string; code: string } {
   const trimmed = url.trim();
   if (!trimmed) return { host: "", code: "" };
   try {
-    const parsed = new URL(trimmed);
+    // M3 Code: also takes the app link (`t3code://pair?…`) that `t3 pair` prints.
+    const parsed = new URL(extractPairingUrlFromQrPayload(trimmed));
     const hosted = readHostedPairingRequest(parsed);
     if (hosted) return { host: hosted.host.replace(/\/$/, ""), code: hosted.token };
     const hashToken = new URLSearchParams(parsed.hash.slice(1)).get("token");

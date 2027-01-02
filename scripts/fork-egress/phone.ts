@@ -475,7 +475,12 @@ async function useTheApp(code: string) {
     await waitForText("Version", 10_000);
   });
   for (const path of settingsPages())
-    if (path !== "settings/about") await step(`open ${path}`, false, () => openPage(path));
+    if (path !== "settings/about")
+      await step(`open ${path}`, false, async () => {
+        await openPage(path);
+        // M3 Code's own statement, not T3 Code's documents from t3.codes.
+        if (path === "settings/legal") await waitForText("Sends no usage data", 10_000);
+      });
   await step("open the Pulls and Usage tabs", false, async () => {
     openLink("");
     await tap("Pulls");

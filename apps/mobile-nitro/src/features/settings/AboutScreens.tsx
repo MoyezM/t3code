@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { appCommitUrl, COMMIT_TAP_COUNT } from "@t3tools/client-runtime/app-commit";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { M3_CODE_PRIVACY_URL, T3_CONNECT_LEGAL_URL } from "@t3tools/shared/forkLinks";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,6 @@ import { clearEnvironmentCaches } from "../../state/clientCache.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
-import { Button } from "../../ui/Button.tsx";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -27,7 +27,6 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { copyText, hitchRecorder, shareFile } from "../../ui/uikit.ts";
-import { WebView } from "../../ui/WebView.tsx";
 import { openStorePage, storeUpdateAtom } from "../appStore/storeUpdate.ts";
 import { ActionRow, ConfirmRow, Note, SettingsPage, TextBlock, ToggleRow } from "./controls.tsx";
 import { formatStartupCrashReport, type StartupCrashRecord } from "./crashLog.logic.ts";
@@ -382,125 +381,38 @@ export function LicenseDetailScreen() {
   );
 }
 
-const LEGAL_URL = "https://t3.codes/legal";
-
-// apps/mobile's legal-document-url allow list: the legal index and the pages it links to.
-const LEGAL_DOCUMENT_URLS = [
-  LEGAL_URL,
-  "https://t3.codes/privacy-policy",
-  "https://t3.codes/terms-of-service",
-  "https://t3.codes/security-policy",
-];
-
-function isLegalDocumentUrl(value: string): boolean {
-  if (!URL.canParse(value)) return false;
-  const url = new URL(value);
-  const identity = `${url.origin}${url.pathname.replace(/\/+$/, "") || "/"}`;
-  return LEGAL_DOCUMENT_URLS.includes(identity);
-}
-
 /**
- * apps/mobile's legal web view: the legal pages without scripts, cookies or storage; links that
- * leave them open in the system browser.
+ * M3 Code fork: T3 Code's documents describe usage data that M3 Code does not send, so this page
+ * says what M3 Code does and contacts nobody. T3's documents apply to T3 Connect only.
  */
 export function LegalScreen() {
   const theme = useTheme();
   const m = useMessages();
-  const isAndroid = Platform.OS === "android";
-  const [reloadKey, setReloadKey] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [currentUrl, setCurrentUrl] = useState(LEGAL_URL);
   return (
-    <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
-      <NavigationBar
-        itemStyle="standard"
-        actions={{
-          items: [
-            {
-              id: "browser",
-              title: isAndroid ? m(msg("Open in Browser")) : m(msg("Open in Safari")),
-              systemImage: isAndroid ? "globe" : "safari",
-            },
-          ],
-          onSelect: () => openUrl(isLegalDocumentUrl(currentUrl) ? currentUrl : LEGAL_URL),
-        }}
-      />
-      {error === null ? (
-        <WebView
-          key={reloadKey}
-          source={{ url: LEGAL_URL }}
-          allowedURLs={LEGAL_DOCUMENT_URLS}
-          opensLinksExternally
-          javaScriptEnabled={false}
-          ephemeral
-          layout={{ flex: 1 }}
-          onLoadEnd={(url) => {
-            setLoaded(true);
-            if (isLegalDocumentUrl(url)) setCurrentUrl(url);
-          }}
-          onLoadError={(status, description) =>
-            setError(
-              status > 0
-                ? m(msg`The server returned status ${{ status }}.`)
-                : description || m(msg("The page could not be loaded.")),
-            )
-          }
+    <SettingsPage>
+      <GroupedSection title="M3 Code">
+        <View layout={{ paddingLeft: 18, paddingRight: 18, paddingTop: 14, paddingBottom: 6 }}>
+          <Text fontSize={16} color={theme.foreground} numberOfLines={0}>
+            {m(msg("Sends no usage data, error reports or diagnostics."))}
+          </Text>
+        </View>
+        <GroupedRow
+          icon="doc.text"
+          title={m(msg("Learn more"))}
+          onPress={() => openUrl(M3_CODE_PRIVACY_URL)}
         />
-      ) : (
-        <View
-          layout={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 16,
-            paddingLeft: 32,
-            paddingRight: 32,
-          }}
-        >
-          <Icon name="exclamationmark.triangle" size={32} color={theme.icon} />
-          <View layout={{ alignItems: "center", gap: 8 }}>
-            <Text fontSize={18} fontWeight="bold" color={theme.foreground} textAlign="center">
-              {m(msg("Couldn't load the legal documents"))}
-            </Text>
-            <Text fontSize={14} color={theme.muted} textAlign="center">
-              {error}
-            </Text>
-          </View>
-          <View layout={{ alignItems: "center", gap: 8 }}>
-            <Button
-              label={m(msg("Try Again"))}
-              tone="contrast"
-              onPress={() => {
-                setError(null);
-                setLoaded(false);
-                setReloadKey((value) => value + 1);
-              }}
-            />
-            <Button
-              label={m(msg("Open in Browser"))}
-              tone="text"
-              onPress={() => openUrl(LEGAL_URL)}
-            />
-          </View>
-        </View>
-      )}
-      {loaded || error !== null ? null : (
-        <View
-          layout={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <ActivityIndicator />
-        </View>
-      )}
-    </View>
+      </GroupedSection>
+      <GroupedSection
+        title="T3 Connect"
+        footer={m(msg("T3 Tools runs T3 Connect, under its own terms and privacy policy."))}
+      >
+        <GroupedRow
+          icon="doc.text"
+          title={m(msg("Legal"))}
+          onPress={() => openUrl(T3_CONNECT_LEGAL_URL)}
+        />
+      </GroupedSection>
+    </SettingsPage>
   );
 }
 

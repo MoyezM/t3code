@@ -162,6 +162,14 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     expect(address.value).toBe("https://host.example.ts.net:8443");
     expect(code.value).toBe("other-pairing-code");
 
+    // M3 Code: the "App link" that `t3 pair` prints.
+    enter(
+      address,
+      "t3code://pair?pairingUrl=http%3A%2F%2F100.82.53.91%3A3773%2Fpair%23token%3Dapp-link",
+    );
+    expect(address.value).toBe("http://100.82.53.91:3773");
+    expect(code.value).toBe("app-link");
+
     enter(code, "replacement-code");
     for (const value of ["", "100.82.53.92:3773", "http://100.82.53.92:3773/"]) {
       enter(address, value);
