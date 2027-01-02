@@ -32,7 +32,13 @@ async function findMac({ github, version, log, now = Date.now, wait }) {
   async function until(length, look) {
     const end = now() + length;
     for (;;) {
-      const found = await look();
+      let found;
+      try {
+        found = await look();
+      } catch (error) {
+        // GitHub can answer 404 for the jobs of a run it has only just made.
+        if (now() >= end) throw error;
+      }
       if (found || now() >= end) return found;
       await wait(Math.min(LOOK, Math.max(end - now(), SECOND)));
     }
