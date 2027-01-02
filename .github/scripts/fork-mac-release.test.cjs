@@ -169,11 +169,14 @@ test("adds both Mac builds and the archive", async () => {
 });
 
 test("an Apple silicon app that did not open stays out, and one nobody opened is called that", async () => {
-  const failed = fakeGithub({ releases: [published()], latest: "0.1.12" });
-  assert.deepEqual(await add(failed, { ...run(all), arm64Check: "failed" }), [X64]);
-  assertWhole(failed.files("0.1.12"));
-  assert.equal(failed.files("0.1.12")[ARM], "old arm");
-  assert.deepEqual(carried(failed.body("0.1.12")), [ARM]);
+  // A check that was cut off leaves no verdict.
+  for (const arm64Check of ["failed", "unchecked", undefined]) {
+    const github = fakeGithub({ releases: [published()], latest: "0.1.12" });
+    assert.deepEqual(await add(github, { ...run(all), arm64Check }), [X64]);
+    assertWhole(github.files("0.1.12"));
+    assert.equal(github.files("0.1.12")[ARM], "old arm");
+    assert.deepEqual(carried(github.body("0.1.12")), [ARM]);
+  }
 
   const unopened = fakeGithub({ releases: [published()], latest: "0.1.12" });
   assert.deepEqual(await add(unopened, { ...run(all), arm64Check: "not-opened" }), [ARM, X64]);

@@ -199,7 +199,7 @@ async function addMacBuilds({
   github,
   version,
   builds,
-  arm64Check = "not-opened",
+  arm64Check = "unchecked",
   now = new Date(),
   log,
   wait,
@@ -242,7 +242,7 @@ async function addMacBuilds({
     // An Intel dmg that did not open fails its own build, so it never gets here.
     checks[mac.dmg] = mac.arch === "arm64" ? arm64Check : "opened";
     if (!CHECKS[checks[mac.dmg]]) {
-      log(`::warning::${mac.dmg} did not open on a Mac, so the release keeps the one it has.`);
+      log(`::warning::${mac.dmg} did not open on a Mac, or its check was cut off, so the release keeps the one it has.`);
       continue;
     }
     const dmg = await item(mac.dmg, await openAsBlob(path.join(builds, file)));

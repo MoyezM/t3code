@@ -801,7 +801,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.bundle.outputs.version }}
           # The other Mac jobs open what they build themselves.
-          ARM64_CHECK: ${{ needs.desktop_mac_arm64_retry.result == 'success' && 'opened' || needs.open_mac_arm64.outputs.verdict || 'not-opened' }}
+          ARM64_CHECK: ${{ needs.desktop_mac_arm64_retry.result == 'success' && 'opened' || needs.open_mac_arm64.outputs.verdict || 'unchecked' }}
         run: node .github/scripts/fork-mac-release.cjs builds
 
   # Builds `t3` for Apple silicon and adds it to this release, in a run of its own, so that
