@@ -1,0 +1,78 @@
+name: Fork Mac open check
+
+# M3 Code fork only. One try at opening the Apple silicon dmg of a release build on the kind of
+# Mac it is for: it is built on Intel, which cannot run it. Started by fork-desktop-build.yml
+# through fork-mac-open.cjs, which cancels and deletes a run that no Mac picks up. A red run
+# keeps that dmg out of the release.
+run-name: Open M3 Code ${{ inputs.version }} on Apple silicon
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the build
+        type: string
+        required: true
+      ref:
+        description: Commit of the build
+        type: string
+        required: true
+      build_run:
+        description: Run that has the dmg
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  open:
+    name: Open the app
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+          save-pnpm-store: false
+
+      - name: Download the dmg
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-mac-arm64
+          path: dmg
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+
+      # As release-desktop.yml's launch check does for the apps its own runner can open.
+      - name: Open the app and a thread
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls dmg/*-arm64.dmg)"
+          trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
+          app="$(ls -d "$mount"/*.app)"
+          executable="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")"
+          lipo -archs "$executable" | tee /dev/stderr | grep -qx arm64
+          node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/open-check" --executable "$executable"
+
+      - name: Keep the screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-check
+          path: ${{ runner.temp }}/open-check
+          if-no-files-found: ignore
