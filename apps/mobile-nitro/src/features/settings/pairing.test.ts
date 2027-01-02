@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { extractPairingUrlFromQrPayload } from "./pairing.ts";
+import { extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing.ts";
 
 describe("extractPairingUrlFromQrPayload", () => {
   it.each([
@@ -19,4 +19,12 @@ describe("extractPairingUrlFromQrPayload", () => {
       ),
     ).toBe("https://remote.example.com/pair#token=pairing-token");
   });
+});
+
+it("reads the app link that `t3 pair` prints, pasted into the form", () => {
+  expect(
+    parsePairingUrl(
+      "t3code://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token",
+    ),
+  ).toEqual({ host: "https://remote.example.com", code: "pairing-token" });
 });

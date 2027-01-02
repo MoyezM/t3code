@@ -5,6 +5,10 @@
  */
 export const M3_CODE_REPOSITORY = "MoyezM/t3code";
 export const M3_CODE_REPOSITORY_URL = `https://github.com/${M3_CODE_REPOSITORY}`;
+/** What M3 Code sends and to whom, in place of T3 Code's privacy policy. */
+export const M3_CODE_PRIVACY_URL = `${M3_CODE_REPOSITORY_URL}/blob/main/docs/user/telemetry.md`;
+/** T3's own documents. They apply to T3 Connect, which T3 Tools runs, and to nothing else here. */
+export const T3_CONNECT_LEGAL_URL = "https://t3.codes/legal";
 /** GitHub redirects this to the newest desktop release. */
 export const M3_CODE_DOWNLOAD_URL = `${M3_CODE_REPOSITORY_URL}/releases/latest`;
 /** Files here keep their names, so each link leads to the newest release that is out. */
