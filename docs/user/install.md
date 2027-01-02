@@ -17,7 +17,7 @@ Package managers such as Homebrew, winget, Scoop, AUR and Nix carry T3 Code, not
 
 The builds are not signed, so your system warns you the first time:
 
-- **macOS**: Drag the app into Applications and open it once. macOS says that it blocked it; choose **Done**, not **Move to Trash**. Then open **System Settings → Privacy & Security**, scroll down to **Security**, choose **Open Anyway** and enter your password. Or skip all that with one command in Terminal: `xattr -dr com.apple.quarantine "/Applications/M3 Code (Beta).app"`. Each new dmg needs this again.
+- **macOS**: Drag the app into Applications and open it once. macOS says that it blocked it; choose **Done**, not **Move to Trash**. Then open **System Settings → Privacy & Security**, scroll down to **Security** and choose **Open Anyway**. macOS asks once more: choose **Open Anyway** again, not the highlighted **Move to Trash**, and enter your password. Or skip all that with one command in Terminal: `xattr -dr com.apple.quarantine "/Applications/M3 Code (Beta).app"`. Each new dmg needs this again.
 - **Windows**: On the SmartScreen prompt, choose **More info**, then **Run anyway**.
 - **Linux**: Make the file executable and run it (`chmod +x ./M3-Code-Linux-x64.AppImage && ./M3-Code-Linux-x64.AppImage`). Extracted copies cannot update themselves.
 

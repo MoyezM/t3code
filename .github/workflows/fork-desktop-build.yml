@@ -719,7 +719,7 @@ jobs:
 
           Windows and Linux (AppImage) installs update themselves from the newest release here. macOS builds are unsigned, so they can't install updates. The Mac app says when a newer dmg is out and has a button to download it. A Mac app from before this notice was added has to be updated by hand once: download the dmg above, quit M3 Code, and replace the app.
 
-          These builds are not signed. On macOS, drag the app into Applications, open it once and choose Done. Then choose Open Anyway in System Settings > Privacy & Security (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code (Beta).app"\` in Terminal instead). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
+          These builds are not signed. On macOS, drag the app into Applications, open it once and choose Done. Then choose Open Anyway in System Settings > Privacy & Security, choose Open Anyway again when macOS asks (not Move to Trash), and enter your password (or run \`xattr -dr com.apple.quarantine "/Applications/M3 Code (Beta).app"\` in Terminal instead). On Windows, choose "More info", then "Run anyway" on the SmartScreen prompt.
           NOTES
           if [[ "$EGRESS" == clean ]]; then
             echo "Network check: the Linux app and \`t3\` server of this build were run and contacted only expected hosts. It covers what that run did, on Linux." >> notes.md
