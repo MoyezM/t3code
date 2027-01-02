@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Spawns a real process tree for /proc.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 
 import { stopZygotesBeforeExit } from "./DesktopExitChildren.ts";
 
@@ -19,6 +19,12 @@ describe.runIf(NodeFS.existsSync("/proc/self/task"))("stopChildProcessesBeforeEx
     const spawnTitled = async (title: string) => {
       const child = NodeChildProcess.spawn("sleep", ["60"], { argv0: title, stdio: "ignore" });
       await new Promise((resolve) => child.once("spawn", resolve));
+      // Vite+ file tracking starts a process through a loader, which shows its own command line
+      // until it has restored the real one.
+      await vi.waitFor(
+        () => assert.include(NodeFS.readFileSync(`/proc/${child.pid}/cmdline`, "utf8"), title),
+        { timeout: 10_000 },
+      );
       return child;
     };
     // Chromium rewrites a zygote's argv into one space-separated title.
