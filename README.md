@@ -36,7 +36,7 @@ M3 Code uses T3 Code's data folder (`~/.t3`). You can install both apps, and the
 
 The builds are not signed, so your system warns you the first time:
 
-- **macOS**: Right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/M3 Code.app"`.
+- **macOS**: Drag the app into Applications and open it once. macOS says that it blocked it; choose **Done**, not **Move to Trash**. Then open **System Settings → Privacy & Security**, scroll down to **Security**, choose **Open Anyway** and enter your password. Or skip all that with one command in Terminal: `xattr -dr com.apple.quarantine "/Applications/M3 Code (Beta).app"`. Each new dmg needs this again.
 - **Windows**: On the SmartScreen prompt, choose **More info**, then **Run anyway**.
 - **Linux**: Make the file executable first: `chmod +x M3-Code-Linux-x64.AppImage`.
 

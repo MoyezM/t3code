@@ -5,7 +5,7 @@ On web or desktop hover over **Update** in the sidebar to preview affected apps,
 ## Update the desktop app
 
 - **Windows and Linux (AppImage)**: The app looks for a new release shortly after it starts and then every hour. Click the update button in the sidebar to download it, and click it again to install. The app closes, installs the update and reopens. A computer that is always on and not on a metered network downloads the update by itself, so only the second click is left. Builds older than 0.1.1021 cannot update themselves: install the [latest release](https://github.com/MoyezM/t3code/releases/latest) once by hand.
-- **macOS**: The builds are not signed, so the app cannot install updates. When a new version is out, the button in the sidebar, **Settings → About** and **Check for Updates…** in the app menu say so and download the right dmg for your Mac. Quit M3 Code and drag the new app into Applications. If macOS blocks it, see [Install](./install.md).
+- **macOS**: The builds are not signed, so the app cannot install updates. When a new version is out, the button in the sidebar, **Settings → About** and **Check for Updates…** in the app menu say so and download the right dmg for your Mac. Quit M3 Code and drag the new app into Applications. macOS blocks the new app the first time too: [Install](./install.md#desktop-app) has the steps.
 
 If your Mac app never shows a new version, it is from before this notice was added. Download the dmg from the [latest release](https://github.com/MoyezM/t3code/releases/latest) once. If the new app does not show the notice either, that release carried over an older dmg: the release notes say so. Try again with a later release.
 

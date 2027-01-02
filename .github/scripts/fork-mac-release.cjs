@@ -24,6 +24,22 @@ function withoutCarried(notes, added) {
   return notes.replace(/^.*carried over from the previous release: .*\n(?:\r?\n)?/m, "");
 }
 
+const CHECKS = {
+  opened: "the app was opened on a Mac of this kind before it was added here.",
+  "not-opened":
+    "the app was not opened on a Mac of this kind, because GitHub had none free. Its signature was checked.",
+};
+
+/** The notes with a line per added dmg that says whether its app was seen to open. */
+function withChecks(notes, added, checks) {
+  // An edit whose answer got lost is made again.
+  const rest = notes
+    .split("\n")
+    .filter((line) => !added.some((name) => line.startsWith(`${name}: `)));
+  const lines = added.map((name) => `${name}: ${CHECKS[checks[name]]}\n`);
+  return `${rest.join("\n").trimEnd()}\n\n${lines.join("")}`;
+}
+
 function newer(a, b) {
   const [left, right] = [a, b].map((version) => version.split(".").map(Number));
   const at = left.findIndex((part, index) => part !== right[index]);
@@ -179,7 +195,15 @@ function editor(github, releaseId, { log, wait }) {
   return { list, upload, restore, replace };
 }
 
-async function addMacBuilds({ github, version, builds, now = new Date(), log, wait }) {
+async function addMacBuilds({
+  github,
+  version,
+  builds,
+  arm64Check = "not-opened",
+  now = new Date(),
+  log,
+  wait,
+}) {
   const options = { log, wait };
   const attempt = async (what, act) => {
     for (let tries = 1; ; tries += 1) {
@@ -208,10 +232,17 @@ async function addMacBuilds({ github, version, builds, now = new Date(), log, wa
   // By name wherever it lies: download-artifact makes no folder when only one artifact matches.
   const built = readdirSync(builds, { recursive: true });
   const fresh = [];
+  const checks = {};
   for (const mac of MACS) {
     const file = built.find((name) => name.endsWith(`-${mac.arch}.dmg`));
     if (!file) {
       log(`No new ${mac.dmg} in this run.`);
+      continue;
+    }
+    // An Intel dmg that did not open fails its own build, so it never gets here.
+    checks[mac.dmg] = mac.arch === "arm64" ? arm64Check : "opened";
+    if (!CHECKS[checks[mac.dmg]]) {
+      log(`::warning::${mac.dmg} did not open on a Mac, so the release keeps the one it has.`);
       continue;
     }
     const dmg = await item(mac.dmg, await openAsBlob(path.join(builds, file)));
@@ -256,7 +287,8 @@ async function addMacBuilds({ github, version, builds, now = new Date(), log, wa
     await guard(`Correct the notes of ${tag}`, () =>
       attempt("edit the notes", async () => {
         const { body } = await github.release(tag);
-        await github.edit(release.id, withoutCarried(body, added), latest.id === release.id);
+        const text = withChecks(withoutCarried(body, added), added, checks);
+        await github.edit(release.id, text, latest.id === release.id);
       }),
     );
   }
@@ -329,6 +361,7 @@ if (require.main === module) {
     github: githubApi(process.env.GITHUB_REPOSITORY, process.env.GH_TOKEN),
     version: process.env.VERSION,
     builds: process.argv[2],
+    arm64Check: process.env.ARM64_CHECK,
     log: console.log,
     wait: (attempt) => new Promise((resolve) => setTimeout(resolve, attempt * 5_000)),
   }).catch((error) => {

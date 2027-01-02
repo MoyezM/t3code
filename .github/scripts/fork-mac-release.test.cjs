@@ -128,6 +128,7 @@ const add = (github, folders) =>
   addMacBuilds({
     github,
     version: "0.1.12",
+    arm64Check: "opened",
     ...folders,
     now: new Date(0),
     log: () => {},
@@ -161,7 +162,22 @@ test("adds both Mac builds and the archive", async () => {
     `aa  t3-0.1.12-linux-x64.tar.gz\n${hash("sha256", "archive", "hex")}  ${ARCHIVE}\n`,
   );
   assert.equal(Object.keys(files).length, 7, "nothing is left over");
-  assert.equal(github.body("0.1.12"), "Build.\n\nWindows.\n");
+  assert.equal(
+    github.body("0.1.12"),
+    `Build.\n\nWindows.\n\n${ARM}: the app was opened on a Mac of this kind before it was added here.\n${X64}: the app was opened on a Mac of this kind before it was added here.\n`,
+  );
+});
+
+test("an Apple silicon app that did not open stays out, and one nobody opened is called that", async () => {
+  const failed = fakeGithub({ releases: [published()], latest: "0.1.12" });
+  assert.deepEqual(await add(failed, { ...run(all), arm64Check: "failed" }), [X64]);
+  assertWhole(failed.files("0.1.12"));
+  assert.equal(failed.files("0.1.12")[ARM], "old arm");
+  assert.deepEqual(carried(failed.body("0.1.12")), [ARM]);
+
+  const unopened = fakeGithub({ releases: [published()], latest: "0.1.12" });
+  assert.deepEqual(await add(unopened, { ...run(all), arm64Check: "not-opened" }), [ARM, X64]);
+  assert.match(unopened.body("0.1.12"), /arm64\.dmg: the app was not opened on a Mac/);
 });
 
 test("adds a lone archive, and nothing twice", async () => {
