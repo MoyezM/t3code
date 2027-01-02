@@ -22,7 +22,6 @@ import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
-import { failedTestsReporter } from "./test/failedTestsReporter";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -608,11 +607,6 @@ export default defineConfig(({ command, mode }) => {
     worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
     test: {
       ...testWorkerLimit(),
-      // Fork: lets CI run a failed browser file again (.github/scripts/test-web.cjs). Naming a
-      // reporter replaces Vitest's defaults for GitHub Actions, so those are listed too.
-      ...(process.env.GITHUB_ACTIONS === "true"
-        ? { reporters: ["default", "github-actions", failedTestsReporter] }
-        : {}),
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
         ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),
