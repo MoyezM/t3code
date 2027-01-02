@@ -526,8 +526,9 @@ jobs:
           path: cli
 
       # Fixed names, so releases/latest/download/<name> is a stable link.
-      # A Mac build that is not ready is carried over from the previous release, so
-      # its latest/download link keeps working until add_mac brings the new one.
+      # The dmgs are always carried over from the previous release, so their latest/download
+      # links keep working until add_mac brings the new ones. Never take a new dmg here, even
+      # one already built: only add_mac knows whether its app opened, and says so in the notes.
       - name: Name release assets
         shell: bash
         env:
@@ -559,25 +560,27 @@ jobs:
           releases="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 20 --json tagName --jq '
             [.[].tagName | select(test("^m3code-desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
             | sort_by(ltrimstr("m3code-desktop-v") | split(".") | map(tonumber)) | reverse | .[:4][]')"
-          pick() { # <dir> <glob> <name> [carry <update feed>]
+          carry_mac() { # <dmg> <update feed>
+            if ! carry "$1" "$2"; then
+              echo "::error::No earlier release gave $1"; exit 1
+            fi
+            echo "$1" >> carried.txt
+          }
+          pick() { # <dir> <glob> <name>
             shopt -s nullglob
             local files=(builds/$1/$2)
             if (( ${#files[@]} > 0 )); then
               cp "${files[0]}" "assets/$3"
               # The updater fetches <installer>.blockmap for differential downloads.
-              if [[ "$1" != desktop-mac-* && -f "${files[0]}.blockmap" ]]; then
+              if [[ -f "${files[0]}.blockmap" ]]; then
                 cp "${files[0]}.blockmap" "assets/$3.blockmap"
               fi
               return
             fi
-            if [[ "${4:-}" == carry ]] && carry "$3" "$5"; then
-              echo "$3" >> carried.txt
-              return
-            fi
             echo "::error::No $2 in $1"; exit 1
           }
-          pick desktop-mac-arm64 '*.dmg' M3-Code-macOS-arm64.dmg carry latest-arm64-mac.yml
-          pick desktop-mac-x64 '*.dmg' M3-Code-macOS-x64.dmg carry latest-x64-mac.yml
+          carry_mac M3-Code-macOS-arm64.dmg latest-arm64-mac.yml
+          carry_mac M3-Code-macOS-x64.dmg latest-x64-mac.yml
           pick desktop-win-x64 '*.exe' M3-Code-Windows-x64-Setup.exe
           pick desktop-linux-x64 '*.AppImage' M3-Code-Linux-x64.AppImage
           ls -la assets
@@ -636,22 +639,10 @@ jobs:
           cat assets/latest.yml assets/latest-linux.yml
 
           # The Mac app reads these to say that a newer dmg is out. It never installs one.
-          mac_feed() { # <dmg> <output>
-            local sha512 size
+          mac_feed() { # <dmg> <carried-over feed>
+            local sha512
             sha512="$(openssl dgst -sha512 -binary "assets/$1" | base64 -w0)"
-            size="$(stat -c %s "assets/$1")"
-            if ! grep -qxF "$1" carried.txt; then
-              cat > "assets/$2" <<FEED
-          version: ${VERSION}
-          files:
-            - url: $1
-              sha512: ${sha512}
-              size: ${size}
-          path: $1
-          sha512: ${sha512}
-          releaseDate: '$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'
-          FEED
-            elif [[ -f "assets/$2" ]] && ! grep -qxF "sha512: ${sha512}" "assets/$2"; then
+            if [[ -f "assets/$2" ]] && ! grep -qxF "sha512: ${sha512}" "assets/$2"; then
               echo "::warning::The carried-over $2 names another dmg; the release goes out without it."
               rm "assets/$2"
             fi
@@ -810,7 +801,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.bundle.outputs.version }}
           # The other Mac jobs open what they build themselves.
-          ARM64_CHECK: ${{ needs.desktop_mac_arm64_retry.result == 'success' && 'opened' || needs.open_mac_arm64.outputs.verdict || 'not-opened' }}
+          ARM64_CHECK: ${{ needs.desktop_mac_arm64_retry.result == 'success' && 'opened' || needs.open_mac_arm64.outputs.verdict || 'unchecked' }}
         run: node .github/scripts/fork-mac-release.cjs builds
 
   # Builds `t3` for Apple silicon and adds it to this release, in a run of its own, so that
