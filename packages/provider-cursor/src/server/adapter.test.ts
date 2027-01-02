@@ -2788,7 +2788,7 @@ describe("CursorAdapter", () => {
             );
           },
         });
-        yield* thread.startTurn("What is 17 + 25?");
+        const turn = yield* thread.startTurn("What is 17 + 25?");
 
         const context = yield* Deferred.await(backend.requestContext);
         assert.equal(context.includes("Project fixture."), !captain);
@@ -2804,6 +2804,8 @@ describe("CursorAdapter", () => {
         );
         assert.equal(context.includes("user-plugin-skill"), !captain);
         assert.equal(context.includes("repo-plugin-skill"), mode === "full-access");
+        // A run left open retries on the shared backend and takes answers meant for a later test.
+        yield* turn.interrupt();
       }).pipe(Effect.scoped, Effect.provide(CURSOR_TEST_LAYER)),
   );
 
@@ -2840,7 +2842,7 @@ describe("CursorAdapter", () => {
               })),
             ),
       });
-      yield* thread.startTurn("What is 17 + 25?");
+      const turn = yield* thread.startTurn("What is 17 + 25?");
 
       const context = yield* Deferred.await(backend.requestContext);
       assert.isTrue(context.includes("## T3 Code orchestration"));
@@ -2853,6 +2855,8 @@ describe("CursorAdapter", () => {
       );
       assert.include(sent[0], "What is 17 + 25?");
       assert.notInclude(sent[0], "## T3 Code orchestration");
+      // A run left open retries on the shared backend and takes answers meant for a later test.
+      yield* turn.interrupt();
     }).pipe(Effect.scoped, Effect.provide(CURSOR_TEST_LAYER)),
   );
 
@@ -2904,7 +2908,7 @@ describe("CursorAdapter", () => {
               })),
             ),
       });
-      yield* thread.startTurn("$review $deploy Ship it.");
+      const turn = yield* thread.startTurn("$review $deploy Ship it.");
 
       const context = (yield* Deferred.await(backend.requestContext)).toString();
       // The SDK sends a skill twice: as a rule and as an agent skill.
@@ -2914,6 +2918,8 @@ describe("CursorAdapter", () => {
       assert.notInclude(context, "Body of Acme Guide.");
       assert.include(sent[0], "/review $deploy Ship it.");
       assert.notInclude(sent[0], "Body of deploy.");
+      // A run left open retries on the shared backend and takes answers meant for a later test.
+      yield* turn.interrupt();
     }).pipe(Effect.scoped, Effect.provide(CURSOR_TEST_LAYER)),
   );
 
